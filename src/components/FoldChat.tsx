@@ -35,13 +35,14 @@ const model = 'Qwen Chat 1.5B';
 const isAndroid = location.hostname === 'appassets.androidplatform.net' || !!native;
 const post = (op: string, turns?: string[]) => native?.postMessage(JSON.stringify({op, turns}));
 const packInitial: Pack = {phase:'idle',installed:false,bytes:0,total:1117320736,error:''};
-const starters = [
+type Starter = readonly [string, typeof Sparkles, string];
+const starters: readonly Starter[] = [
   ['Explore an idea', Sparkles, 'Explain '],
   ['Plan a project', ListChecks, 'Help me plan a project to '],
   ['Write some code', Code2, 'Write code for '],
 ] as const;
 
-const coreStarters = [
+const coreStarters: readonly Starter[] = [
   ['How does attention work?', Brain, 'How does attention work?'],
   ['What is Python?', Code2, 'What is Python?'],
   ['Can you run offline?', BookOpen, 'Can you run offline?'],

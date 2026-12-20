@@ -41,6 +41,13 @@ jobs:
           cp -R dist/* android/app/src/main/assets/web/
           ls -lh android/app/src/main/assets/web/
 
+      - name: Stage the offline UI for device layout checks
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-web
+          path: dist/
+          retention-days: 1
+
       - name: Check offline chat and failed model loads in mobile Chrome layout
         run: |
           set -euo pipefail
