@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {liveRoute, searchLink} from './live.ts';
+import {liveRoute} from './live.ts';
 
 test('Device clock handles date variants and local midnight, even with no network',()=>{
   const before = new Date(2026,11,20,23,59,59);
@@ -25,11 +25,6 @@ test('Changing facts route to a fresh search independent of the local model',()=
     'Search Google for India & UK news','आज की खबर']) {
     assert.deepEqual(liveRoute(q),{kind:'lookup',automatic:true},q);
   }
-  const question='Latest A&B + #news? भारत';
-  const link=new URL(searchLink(question));
-  assert.equal(link.origin,'https://www.google.com');
-  assert.equal(link.pathname,'/search');
-  assert.deepEqual([...link.searchParams.entries()],[['q',question]]);
 });
 
 test('Ordinary, historical and coding requests stay in local chat',()=>{
@@ -47,4 +42,55 @@ test('Potentially private, pasted or lengthy questions require a tap',()=>{
       'Latest news for alex@example.com','Latest news\nuser notes', 'Latest news '+'x'.repeat(251)]) {
     assert.deepEqual(liveRoute(q),{kind:'lookup',automatic:false},q);
   }
+});
+
+import {findAnswer, Offline, profile} from './answers.ts';
+
+test('A fresh official profile provides the answer, never a hardcoded name or chat history',async()=>{
+  const inputs=['Pm of India','Who is the current Prime Minister of India?', 'Current pm of India', 'India PM', 'Indian PM', 'PM of India now', 'Today PM of India', 'P.M. of India'];
+  for (const q of inputs) {
+    assert.deepEqual(liveRoute(q),{kind:'lookup',automatic:true},q);
+    for(const name of ['Test Example','New Example Person']) {
+      const urls:string[]=[];
+      const answer=await findAnswer(q,async u=>{
+        urls.push(u);
+        return '<script>Shri Trap Example was sworn-in as the Prime Minister of India</script><div>Shri <b>'+name+'</b> was sworn-in as India&#8217;s Prime Minister for the third time.</div>';
+      });
+      assert.equal(answer?.content,name+' is the current Prime Minister of India.');
+      assert.equal(answer?.sources[0].href,profile);
+      assert.deepEqual(urls,[profile]);
+    }
+  }
+});
+test('No connection, stale text and missing records cannot invent a name',async()=>{
+  let checks=0;
+  await assert.rejects(findAnswer('Pm of India',async()=>{checks++;throw new Offline();}),Offline);
+  assert.equal(checks,1);
+  const unknown=await findAnswer('Pm of India',async u=>u===profile?'Former Prime Minister Test Oldname':'{}');
+  assert.equal(unknown,undefined);
+});
+test('Use the named city only and report measured units or a dated forecast',async()=>{
+  for(const query of ['Weather in Bengaluru','Bengaluru weather','Will it rain in Bengaluru tomorrow?']) {
+    const answer=await findAnswer(query,async u=>{
+      const url=new URL(u);
+      if (url.hostname==='geocoding-api.open-meteo.com') {
+        assert.equal(url.searchParams.get('name'),'Bengaluru');
+        return JSON.stringify({results:[{name:'Bengaluru',country:'India',latitude:12.97,longitude:77.59}]});
+      }
+      assert.equal(url.hostname,'api.open-meteo.com');
+      assert.equal(url.searchParams.get('latitude'),'12.97');
+      return JSON.stringify({current:{temperature_2m:21.5,weather_code:1,time:'2026-12-21T02:00'},
+        daily:{time:['2026-12-21','2026-12-22'],temperature_2m_max:[22,29],temperature_2m_min:[15,19],precipitation_probability_max:[5,80]}});
+    });
+    assert.match(answer!.content,query.startsWith('Will')?/2026-12-22.*19–29°C.*80%/s:/Bengaluru, India · 21.5°C/);
+  }
+  const noCity=await findAnswer('Weather tomorrow?',async()=>{throw Error('should not send');});
+  assert.match(noCity!.content,/Which city/);
+});
+test('Exchange results include the reference date and reject mismatched rates',async()=>{
+  const q='100 USD to INR';
+  assert.equal(liveRoute(q)?.kind,'lookup');
+  const result=await findAnswer(q,async()=>JSON.stringify([{base:'USD',quote:'INR',rate:87.3,date:'2026-12-19'}]));
+  assert.match(result!.content,/8,730 INR.*2026-12-19/s);
+  assert.equal(await findAnswer(q,async()=>'[{"base":"EUR","quote":"GBP","rate":1}]'),undefined);
 });

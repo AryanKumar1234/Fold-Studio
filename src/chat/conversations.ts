@@ -1,4 +1,6 @@
 import {useSyncExternalStore} from 'react';
+import {lookupText, type LookupState} from './live';
+import type {Answer} from './answers';
 import type {ChatMessage} from '../ml/types';
 
 export const variants = ['15','2','3','4'] as const;
@@ -18,7 +20,8 @@ const busy = (chat?:Conversation) => !!chat?.messages.at(-1)?.streaming;
 
 export function transcript(chat:Conversation) {
   return ['# '+chat.title,modelLabel(chat.model),...chat.messages.map(message=>
-    '## '+(message.role==='user'?'You':modelLabel(chat.model))+'\n\n'+message.content)].join('\n\n');
+    '## '+(message.role==='user'?'You':message.source||modelLabel(chat.model))+'\n\n'+message.content+
+    (message.sources?.length?'\n\n'+message.sources.map(s=>s.label+' · '+s.href).join('\n'):''))].join('\n\n');
 }
 
 // IndexedDB keeps conversations apart from the model downloads and the
@@ -65,6 +68,13 @@ class Conversations {
             if (busy(chat)) {
               chat.messages = chat.messages.map(m=>m.streaming ?
                 {...m,streaming:false,error:!m.content,interrupted:true,content:m.content||'Response interrupted.'}:m);
+              this.pending.add(chat.id);
+            }
+            // A restored tab has no outstanding request. Never repeat it without a tap.
+            if (chat.messages.some(m=>m.lookup==='searching' || m.lookup==='opened' || (m.lookup && m.content.includes('Google')))) {
+              chat.messages=chat.messages.map(m=>m.lookup==='searching' ? {...m,lookup:'cancelled',content:lookupText.cancelled}
+                : m.lookup==='opened' ? {...m,lookup:'manual',content:lookupText.opened}
+                : m.lookup && m.lookup!=='answered' ? {...m,content:lookupText[m.lookup]} : m);
               this.pending.add(chat.id);
             }
             this.rows.set(chat.id,chat);
@@ -119,10 +129,12 @@ class Conversations {
   }
   // The search result can arrive after switching chats. Update only the original
   // turn, without changing selection or resurrecting deleted conversations.
-  lookupResult(id:string,answerId:string,lookup:NonNullable<ChatMessage['lookup']>,content:string) {
+  lookupResult(id:string,answerId:string,lookup:LookupState,answer?:Answer) {
     const chat=this.get(id);
     if (!chat || !chat.messages.some(m=>m.id===answerId && m.lookup)) return;
-    const messages=chat.messages.map(m=>m.id===answerId ? {...m,lookup,content}:m);
+    const messages=chat.messages.map(m=>m.id===answerId ? {...m,lookup,
+      content:answer?.content??lookupText[lookup],sources:answer?.sources,
+      checkedAt:answer?.sources.length?Date.now():undefined}:m);
     this.rows.set(id,{...chat,messages});
     this.save(id);
   }
@@ -151,7 +163,9 @@ class Conversations {
     this.save(id);
   }
   duplicate(chat:Conversation) {
-    const copy={...chat,id:key(),updated:Date.now(),pinned:false,archived:false,title:('Copy of '+chat.title).slice(0,100)};
+    const messages=chat.messages.map(m=>m.lookup==='searching' ?
+      {...m,lookup:'cancelled' as const,content:lookupText.cancelled}:m);
+    const copy={...chat,messages,id:key(),updated:Date.now(),pinned:false,archived:false,title:('Copy of '+chat.title).slice(0,100)};
     this.rows.set(copy.id,copy);
     this.save(copy.id);
     return copy;

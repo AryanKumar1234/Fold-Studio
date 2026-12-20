@@ -215,7 +215,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Fold-AI-Studio-Offline-APK
-      - name: Run physical Back checks in an Android emulator
+      - name: Test Android upgrade, in-chat live answer and offline controls
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
@@ -243,8 +245,17 @@ jobs:
           adb shell wm dismiss-keyguard
           adb shell input keyevent 82
           adb shell getprop ro.product.cpu.abilist
-          curl -fsSL --retry 4 https://github.com/AryanKumar1234/Fold-Studio/releases/download/v1.6.0/Fold-Studio-1.6.0.apk -o previous.apk
-          echo '8b8bb24d8800e8629ab50482d87b172876dd7526be81c8ae2032084bb711d02c  previous.apk' | sha256sum -c -
+          # Use the latest verified app, since old APK releases can be retired.
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/previous.json"
+          previous=$(jq -er .tag_name "$RUNNER_TEMP/previous.json")
+          [[ "$previous" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          name="Fold-Studio-${previous#v}.apk"
+          sum=$(jq -er --arg name "$name" '.assets[] | select(.name==$name) | .digest' "$RUNNER_TEMP/previous.json")
+          [[ "$sum" =~ ^sha256:[0-9a-f]{64}$ ]]
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/$previous/$name" -o previous.apk
+          echo "${sum#sha256:}  previous.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs previous.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: 37f9b872bbff134683a58238b964cbb8615e9e8448a2761bc3600d358a07b7c2'
+          echo "Testing in-place install over $previous"
           adb install previous.apk
           adb shell am start -W -n ai.fold.studio/.MainActivity
           sleep 3
@@ -283,12 +294,12 @@ jobs:
           cat > notes.txt <<'EOF'
           **Fold AI Studio for Android** · ARM64
 
-          Install over v1.6.0 to keep your chats and model downloads.
+          Install over v1.6.1 to keep your chats and model downloads.
 
-          - Ask for today's date or local time. Fold reads the device clock and labels the source, even offline.
-          - For recognized live questions such as current officeholders, news, weather, scores and prices, Fold opens Google in your browser when connected. Only the current question goes to Google. The results appear outside Studio.
-          - Offline, Fold asks you to connect. Use Internet settings, then tap Search Google. Reconnecting or opening history never sends a question by itself.
-          - Use the globe in the composer or **Models → Auto-search Google** to turn automatic searches off. Longer or potentially private questions may require a separate tap. Detection uses wording and can miss or misclassify a question. Turn off automatic searches for private chats.
+          - Ask “PM of India” to get a sourced answer directly in chat. A search never opens your browser automatically. Tap a source to read it, or Refresh to check again.
+          - Live lookups cover supported officeholders, local weather by city, reference exchange rates and recent headlines. Where a direct answer is unavailable, Fold identifies related coverage or tells you it could not verify the answer.
+          - The globe controls automatic online searches. Only relevant parts of the current question go to the lookup services. Some queries send the whole question. Turn Auto off for sensitive conversations. Previous messages stay local.
+          - No connection? Use Internet settings, then Try again. The device clock still works offline. Saved searches do not restart when you reopen a chat.
           - The offline model files and licenses are unchanged. [Model credits and licenses](https://github.com/AryanKumar1234/Fold-Studio/blob/main/models/README.md).
 
           Offline models require 64-bit ARM, Android 9+ and an updated WebView. Larger models need more free memory.

@@ -143,3 +143,13 @@
 .live-option input:checked::after {transform:translateX(18px)}
 @media(max-width:390px){.fold-dock footer{gap:5px}.fold-dock .live-switch{padding:0 6px}.fold-dock select,.fold-dock .fold-model{padding-inline:7px}}
 @media(max-width:345px){.live-switch span{display:none}.fold-dock .live-switch{padding-inline:10px}}
+
+.fold-turn .live-sources {display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.live-sources a {display:inline-flex;align-items:center;gap:7px;padding:10px 12px;border:1px solid #dadfd9;border-radius:14px;color:#275746;background:#f0f5f0;font:550 13px/1.4 system-ui;text-decoration:none;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.live-sources svg {flex:none}
+.live-actions.answered time {font:12px system-ui;color:var(--soft);align-self:center}
+.fold-turn .live-actions.answered {margin:3px 0 0;gap:10px}
+.live-actions.answered button:first-child,.live-actions.searching button:first-child {background:none;color:#924328;padding:0 5px}
+.live-actions.searching button::before {content:"";width:14px;height:14px;border-radius:50%;border:2px solid #dedacf;border-top-color:currentColor;animation:search-load 1s linear infinite}
+@keyframes search-load {to {transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.live-actions.searching button::before{animation:none}}

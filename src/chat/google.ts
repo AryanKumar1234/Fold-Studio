@@ -1,5 +1,6 @@
 import {chats, type Model} from './conversations';
-import {lookupText, searchLink, type LiveRoute, type LookupState} from './live';
+import {lookupText, type LiveRoute, type LookupState} from './live';
+import {findAnswer, Offline} from './answers';
 
 declare global {
   interface Window {
@@ -8,53 +9,88 @@ declare global {
 }
 
 const bridge=window.FoldSearch;
-const callbacks=new Map<string,(state:LookupState)=>void>();
-let sequence=0;
+const requests=new Map<string,(state:string,body?:string)=>void>();
+const searches=new Map<string,AbortController>();
+const unique=()=>crypto.getRandomValues(new Uint32Array(3)).join('-');
+
 if (bridge) bridge.onmessage=message=>{
-  const {id,state}=JSON.parse(message.data);
-  if (state==='offline' || state==='opened' || state==='failed') callbacks.get(id)?.(state);
+  try {
+    const {id,state,body}=JSON.parse(message.data);
+    requests.get(id)?.(state,body);
+  } catch { /* Malformed replies expire with their individual request. */ }
 };
 
 export function internetSettings() {
   bridge?.postMessage(JSON.stringify({op:'settings'}));
 }
 
-function launch(query:string,done:(result:LookupState)=>void) {
-  // Only a freshly submitted question or an explicit retry can reach this function.
-  if (bridge) {
-    const id=String(++sequence);
-    const timer=setTimeout(()=>callbacks.get(id)?.('failed'),5000);
-    callbacks.set(id,state=>{ clearTimeout(timer);callbacks.delete(id);done(state); });
-    try { bridge.postMessage(JSON.stringify({id,op:'search',query})); }
-    catch { callbacks.get(id)?.('failed'); }
-    return;
+async function read(url:string,signal:AbortSignal):Promise<string> {
+  if (signal.aborted) throw new Error('Stopped');
+  if (!bridge) {
+    if (!navigator.onLine) throw new Offline();
+    const result=await fetch(url,{signal,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'});
+    if (!result.ok) throw new Error('Source unavailable');
+    return result.text();
   }
-  if (!navigator.onLine) { done('offline'); return; }
-  const link=document.createElement('a');
-  link.href=searchLink(query);
-  link.target='_blank';
-  link.rel='noopener noreferrer';
-  link.click();
-  done('opened');
+  return new Promise((resolve,reject)=>{
+    const id=unique();
+    function finish(state:string,body?:string) {
+      requests.delete(id);
+      signal.removeEventListener('abort',stop);
+      if (state==='ok' && typeof body==='string') resolve(body);
+      else reject(state==='offline'?new Offline():new Error('Source unavailable'));
+    }
+    function stop() {
+      finish('cancelled');
+      bridge?.postMessage(JSON.stringify({id,op:'cancel'}));
+    }
+    requests.set(id,finish);
+    signal.addEventListener('abort',stop,{once:true});
+    try { bridge!.postMessage(JSON.stringify({id,op:'read',url})); }
+    catch { finish('failed'); }
+  });
 }
 
-export function searchQuestion(chatId:string,answerId:string) {
+export function stopSearch(chatId:string,answerId:string) {
+  searches.get(chatId+':'+answerId)?.abort();
+}
+
+export async function searchQuestion(chatId:string,answerId:string) {
   const chat=chats.get(chatId);
   const index=chat?.messages.findIndex(m=>m.id===answerId)??-1;
   const question=chat?.messages[index-1];
-  if (!chat || !chat.messages[index]?.lookup || question?.role!=='user') return;
-  launch(question.content,state=>chats.lookupResult(chatId,answerId,state,lookupText[state]));
+  const key=chatId+':'+answerId;
+  if (!chat || !chat.messages[index]?.lookup || question?.role!=='user' || searches.has(key)) return;
+  const controller=new AbortController();
+  const {signal}=controller;
+  searches.set(key,controller);
+  let timedOut=false;
+  const timer=setTimeout(()=>{ timedOut=true; controller.abort(); },18000);
+  chats.lookupResult(chatId,answerId,'searching');
+  try {
+    const result=await findAnswer(question.content,url=>{
+      if (!chats.get(chatId)) controller.abort();
+      return read(url,signal);
+    });
+    if (signal.aborted) throw new Error('Stopped');
+    chats.lookupResult(chatId,answerId,result?'answered':'empty',result);
+  } catch(error) {
+    const state=signal.aborted && !timedOut?'cancelled':error instanceof Offline || !navigator.onLine?'offline':'failed';
+    chats.lookupResult(chatId,answerId,state);
+  } finally {
+    clearTimeout(timer);
+    searches.delete(key);
+  }
 }
 
 export function replyToLive(model:Model,text:string,route:NonNullable<LiveRoute>,auto:boolean) {
-  const id=crypto.getRandomValues(new Uint32Array(3)).join('-');
+  const id=unique();
   const answerId='live-'+id;
   const state:LookupState=navigator.onLine?'manual':'offline';
   const clock=route.kind==='clock';
-  // Persist before Android can background the WebView. History restoration never calls launch().
   chats.update(model,prev=>[...prev,{id:'user-'+id,role:'user',content:text},
     {id:answerId,role:'assistant',content:clock?route.answer:lookupText[state],
       source:clock?'Device clock':'Fold · Live information',deviceClock:clock,lookup:clock?undefined:state}]);
   const chat=chats.active(model);
-  if (!clock && route.automatic && auto && chat) searchQuestion(chat.id,answerId);
+  if (!clock && route.automatic && auto && chat) void searchQuestion(chat.id,answerId);
 }

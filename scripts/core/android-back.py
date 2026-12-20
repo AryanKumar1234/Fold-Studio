@@ -12,9 +12,9 @@ def screen(name):
     Path('screens').mkdir(exist_ok=True)
     Path('screens', name+'.png').write_bytes(subprocess.check_output(['adb','exec-out','screencap','-p']))
 
-def find(label):
+def find(label, contains=False):
     nodes = []
-    for _ in range(6):
+    for _ in range(14 if contains else 6):
         time.sleep(.5)
         if 'dumped' not in shell('uiautomator','dump','/sdcard/view.xml'):
             continue
@@ -28,7 +28,7 @@ def find(label):
                 continue
         nodes = [n for n in tree if n['package']=='ai.fold.studio']
         for node in nodes:
-            if label in (node['content-desc'],node['text']):
+            if label in (node['content-desc'],node['text']) or (contains and label in node['text']):
                 return node
     print([(n['text'],n['content-desc']) for n in nodes][:50])
     raise AssertionError('Missing '+label)
@@ -87,6 +87,12 @@ try:
     back()
     find('Choose or install a model')
     print('Saved Fold Core conversation survived Android force-stop and relaunch')
+    # Use the release build with its real HTTPS transport before switching to airplane mode.
+    replace_request('Pm of India')
+    live=find('is the current Prime Minister of India.', contains=True)
+    find('Refresh')
+    screen('live-answer')
+    print('In-chat network lookup returned',live['text'])
     # Only the throwaway CI emulator is put offline. Use a fresh prompt for each case.
     shell('cmd','connectivity','airplane-mode','enable')
     shell('svc','wifi','disable')
@@ -97,7 +103,7 @@ try:
     screen('clock')
     replace_request('Current pm of India')
     find('Internet settings')
-    find('Search Google')
+    find('Try again')
     screen('live-offline')
     print('Device clock and offline search controls passed in the Android WebView')
 except Exception:

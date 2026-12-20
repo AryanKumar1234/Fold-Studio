@@ -121,5 +121,7 @@ export interface ChatMessage {
   interrupted?: boolean;
   deviceClock?: boolean;
   lookup?: import('../chat/live').LookupState;
+  sources?: import("../chat/answers").Source[];
+  checkedAt?: number;
   error?: boolean;
 }

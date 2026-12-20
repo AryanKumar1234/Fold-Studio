@@ -1,5 +1,5 @@
 // These checks run before either local engine. No networking occurs here.
-export type LookupState = 'manual' | 'offline' | 'opened' | 'failed';
+export type LookupState = 'manual' | 'offline' | 'opened' | 'failed' | 'searching' | 'answered' | 'cancelled' | 'empty';
 export type LiveRoute = {kind:'clock'; answer:string} | {kind:'lookup'; automatic:boolean} | null;
 
 const normalise = (text:string) => text.normalize('NFKC').toLowerCase()
@@ -43,7 +43,9 @@ export function canAutoSearch(text:string) {
 }
 
 function changingFact(q:string) {
-  if (requestSearch.test(q)) return true;
+  if (requestSearch.test(q) || /^(?:search (?:for )?|google (?!maps|drive|docs|chrome|sheets|play)\S)/.test(q)) return true;
+  if (/\b(?:usd|inr|eur|gbp|jpy|cad|aed|aud|cny|sgd|krw|nzd|chf|rub) (?:in|to) [a-z]{3}\b/.test(q)) return true;
+  if (/^(?:weather|temperature|forecast|aqi) [\p{L} -]+$/u.test(q) && !/\b(?:meaning|definition|forecast|cycle|app|science|conversion)\b/.test(q)) return true;
   if (q==='weather') return true;
   if (/^(?:what is |whats |explain |define )?(?:current(?: in physics)?|live streaming|live music|live tv|time travel|weather forecast|a weather forecast|the weather cycle)$/.test(q)) return false;
   if (/^(?:hi |hello |hey )?(?:how are (?:you|u)|how is (?:your|my) day|what (?:should|can) (?:i|we) do|what are you doing|what did i ask|how was my day|can you (?:help|chat))\b/.test(q)) return false;
@@ -77,15 +79,13 @@ export function liveRoute(text:string,now=new Date()):LiveRoute {
   return null;
 }
 
-export function searchLink(text:string) {
-  const url=new URL('https://www.google.com/search');
-  url.searchParams.set('q',text);
-  return url.href;
-}
-
 export const lookupText: Record<LookupState,string> = {
-  offline: 'I’m an offline model and can’t verify this without internet access. Connect to Wi-Fi or mobile data, then tap Search Google.',
-  manual: 'I’m an offline model and can’t verify this live. You can search Google with just this question.',
-  opened: 'I can’t verify this from my offline knowledge. Check Google for the latest information.',
-  failed: 'I couldn’t open Google. Check your connection and browser, then try again.'
+  offline: 'I’m offline and can’t verify this yet. Connect to Wi-Fi or mobile data, then tap Try again.',
+  manual: 'This needs a live source. Tap Search online to check just this question.',
+  opened: 'This question was opened in your browser. Search again for an answer here.',
+  searching: 'Checking live sources…',
+  cancelled: 'Search stopped. Tap Try again to check this question.',
+  failed: 'I couldn’t reach a reliable source. Check your connection and try again.',
+  empty: 'I couldn’t verify an answer from the sources I checked. Try a more specific question.',
+  answered: ''
 };

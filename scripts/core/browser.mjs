@@ -149,7 +149,7 @@ try {
     await button('Pause Fold '+size).click();
     if (id==='4') await snap('paused');
     await button('Resume Fold '+size).click();
-    await page.getByText('Fold Chat '+size+' · Offline',{exact:true}).waitFor();
+    await page.getByText('Fold Chat '+size+' · Local + web',{exact:true}).waitFor();
     await editor.fill('Hello');
     await button('Send message').click();
     await page.getByText('Response '+id,{exact:true}).waitFor();
@@ -231,7 +231,7 @@ try {
   console.log('Chat name, pin, copy, export, duplicate, archive, restore, delete and missing model passed');
   await page.evaluate(()=>localStorage.setItem('fold.chat.selected','legacy'));
   await page.reload();
-  await page.getByText('Fold Chat 1.5B · Offline',{exact:true}).waitFor();
+  await page.getByText('Fold Chat 1.5B · Local + web',{exact:true}).waitFor();
   console.log('Isolated histories, removal and v1.4 preference passed with scripted transport');
   await historyButton.click();
   await panel.getByRole('heading',{name:'Pinned'}).waitFor();
@@ -251,10 +251,27 @@ try {
   console.log('Local model history, pins and Fold Core threads survived a full reload');
   const ask=async text=>{ await editor.fill(text); await button('Send message').click(); };
   const searches=[];
-  // Intercept before any connection to Google. No test prompt leaves this browser.
-  await page.context().route('https://www.google.com/**',async route=>{
+  // Local fixtures check extraction, search encoding, freshness and plain-text rendering.
+  const profile='https://www.pmindia.gov.in/en/pms-profile/';
+  const cors={'access-control-allow-origin':'*'};
+  await page.route(profile,async route=>{
     searches.push(route.request().url());
-    await route.fulfill({contentType:'text/plain',body:'Test results'});
+    await route.fulfill({headers:cors,contentType:'text/html',body:"<div>Shri Test Leader was sworn-in as India's Prime Minister.</div>"});
+  });
+  await page.route('https://news.google.com/**',async route=>{
+    searches.push(route.request().url());
+    const date=new Date().toUTCString();
+    const item=(title,link,day)=>'<item><title>'+title+'</title><link>'+link+'</link><pubDate>'+day+'</pubDate><source>Test News</source></item>';
+    const href='https://news.google.com/rss/articles/example';
+    const body='<rss><channel>'+item('Untrusted','https://example.com',date)+
+      item('Outdated',href+'2','Fri, 01 Jan 2021 12:00:00 GMT')+
+      item('India &amp; UK report - Test News',href,date)+'</channel></rss>';
+    await route.fulfill({headers:cors,contentType:'application/xml',body});
+  });
+  await page.route('https://en.wikipedia.org/**',async route=>{
+    searches.push(route.request().url());
+    const body=JSON.stringify({parse:{title:'President of India',text:'<table class="infobox"><tr><td>Incumbent <a href="/wiki/Example_Leader">Example Leader</a> since last month</td></tr></table>'}});
+    await route.fulfill({headers:cors,contentType:'application/json',body});
   });
   await button('New chat').click();
   await page.context().setOffline(true);
@@ -270,24 +287,21 @@ try {
   await page.context().setOffline(false);
   await page.waitForFunction(()=>navigator.onLine);
   assert.equal(searches.length,0);
-  const popup=page.context().waitForEvent('page',{timeout:10000});
-  await button('Search Google').click();
-  const result=await popup;
-  await result.waitForLoadState();
-  const urlSent=new URL(searches[0]);
-  assert.deepEqual([...urlSent.searchParams.entries()],[['q','Current pm of India']]);
-  await result.close();
-  await page.bringToFront();
-  const automatic=page.context().waitForEvent('page',{timeout:10000});
+  await button('Try again').click();
+  await page.getByText('Test Leader is the current Prime Minister of India.',{exact:true}).waitFor();
+  assert.deepEqual(searches,[profile]);
+  assert.equal(await page.locator('.live-sources a').getAttribute('href'),profile);
   await ask('Latest news in India & UK');
-  const second=await automatic;
-  await second.waitForLoadState();
-  assert.equal(new URL(searches[1]).searchParams.get('q'),'Latest news in India & UK');
-  await second.close();
-  await page.bringToFront();
-  await button('Auto-search Google').click();
+  await page.getByText(/India & UK report/).waitFor();
+  assert.equal(await page.getByText(/Untrusted|Outdated/).count(),0);
+  assert.equal(new URL(searches[1]).searchParams.get('q'),'Latest news in India & UK when:3d');
+  await snap('headlines');
+  await ask('President of India');
+  await page.getByText('Example Leader is the current President of India.',{exact:true}).waitFor();
+  assert.equal(page.context().pages().length,1);
+  await button('Auto-search online').click();
   await ask('Live cricket score');
-  await page.getByText(/search Google with just this question/).waitFor();
+  await page.getByText(/This needs a live source/).waitFor();
   // Wait for the actual IndexedDB commit before tearing down this page. The UI updates
   // synchronously, but the browser can abort an unfinished transaction on reload.
   const lastLookup=await page.evaluate(async()=>{
@@ -306,21 +320,26 @@ try {
   await page.reload();
   await picker.waitFor();
   await snap('reopened');
-  await page.getByText(/search Google with just this question/).waitFor();
-  assert.equal(await button('Auto-search Google').getAttribute('aria-pressed'),'false');
-  assert.equal(searches.length,2);
-  await button('Auto-search Google').click();
-  console.log('Local date, offline response, retry, automatic Google link, privacy and no search on reload passed');
+  await page.getByText(/This needs a live source/).waitFor();
+  assert.equal(await button('Auto-search online').getAttribute('aria-pressed'),'false');
+  assert.equal(searches.length,3);
+  assert.equal(await page.locator('.live-sources a').count(),3);
+  await button('Auto-search online').click();
+  console.log('Local date, offline response, retry, inline answers, privacy and no search on reload passed');
 
   // Run the same route through the WebView protocol, including no validated network.
   await page.addInitScript(()=>{
     window.lookups=[];
     window.FoldSearch={
       postMessage(raw) {
-        const {id,op,query}=JSON.parse(raw);
-        window.lookups.push({op,query});
-        const state=op==='settings'?'settings':window.connected?'opened':'offline';
-        setTimeout(()=>this.onmessage({data:JSON.stringify({id,state})}),1);
+        const {id,op,url}=JSON.parse(raw);
+        window.lookups.push({op,url});
+        if(op!=='read'||window.hold) return;
+        const state=window.connected?'ok':'offline';
+        const body=window.failure?'{}':url.includes('pmindia.gov.in')?"Shri Sample Leader was sworn-in as India's Prime Minister.":
+          url.includes('geocoding-api')?JSON.stringify({results:[{name:'Bengaluru',country:'India',latitude:12.97,longitude:77.59}]}):
+          JSON.stringify({current:{temperature_2m:23.6,weather_code:2,time:'2026-12-20T22:00'}});
+        setTimeout(()=>this.onmessage({data:JSON.stringify({id,state,body})}),5);
       }
     };
   });
@@ -330,7 +349,7 @@ try {
   await button('Install Fold 2B').click();
   await button('Pause Fold 2B').click();
   await button('Resume Fold 2B').click();
-  await page.getByText('Fold Chat 2B · Offline',{exact:true}).waitFor();
+  await page.getByText('Fold Chat 2B · Local + web',{exact:true}).waitFor();
   await button('New chat').click();
   await ask("Today's date");
   await page.getByText('Device clock',{exact:true}).waitFor();
@@ -339,15 +358,30 @@ try {
   await snap('lookup');
   await button('Internet settings').click();
   await page.evaluate(()=>{window.connected=true;});
-  await button('Search Google').click();
-  await page.getByText(/Check Google for the latest information/).waitFor();
+  await button('Try again').click();
+  await page.getByText(/Sample Leader is the current Prime Minister of India/).waitFor();
+  await button('Refresh').click();
+  await page.getByText(/Sample Leader is the current Prime Minister of India/).waitFor();
+  await snap('answer');
   await ask('My latest exam results');
-  await page.getByText(/search Google with just this question/).waitFor();
+  await page.getByText(/This needs a live source/).waitFor();
   await ask('Bengaluru weather');
-  await page.getByText(/Check Google for the latest information/).nth(1).waitFor();
-  assert.deepEqual(await page.evaluate(()=>window.lookups.map(item=>item.query||item.op)),
-    ['Current pm of India','settings','Current pm of India','Bengaluru weather']);
-  console.log('Fold 2B device clock, offline, settings, reconnect and private prompt passed with scripted WebView transport');
+  await page.getByText(/23.6°C/).waitFor();
+  const calls=await page.evaluate(()=>window.lookups.map(item=>item.url||item.op));
+  assert.deepEqual(calls.slice(0,4),[profile,'settings',profile,profile]);
+  assert.equal(calls.length,6);
+  assert.equal(new URL(calls[4]).searchParams.get('name'),'Bengaluru');
+  assert.equal(new URL(calls[5]).hostname,'api.open-meteo.com');
+  await page.evaluate(()=>{window.hold=true;});
+  await ask('PM of India');
+  await button('Stop search').click();
+  await page.getByText(/Search stopped/).waitFor();
+  assert.equal(await page.evaluate(()=>window.lookups.at(-1).op),'cancel');
+  await page.evaluate(()=>{window.hold=false;window.failure=true;});
+  await button('Try again').click();
+  await page.getByText(/couldn’t verify an answer/).waitFor();
+  assert.equal(page.context().pages().length,1);
+  console.log('Fold 2B inline result, refresh, offline, reconnect, privacy, cancellation and no-result checks passed');
   assert.deepEqual(errors, []);
 } catch(error) {
   for (const p of browser.contexts().flatMap(c=>c.pages())) {

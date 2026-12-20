@@ -1,8 +1,8 @@
 import { type Dispatch, type SetStateAction, memo, useEffect, useLayoutEffect, useCallback, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, Globe, History, Search, Wifi, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
+import { ExternalLink, RefreshCw, Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, Globe, History, Search, Wifi, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
 import type { ChatMessage } from '../ml/types';
 import { liveRoute } from '../chat/live';
-import { internetSettings, replyToLive, searchQuestion } from '../chat/google';
+import { internetSettings, replyToLive, searchQuestion, stopSearch } from '../chat/google';
 import { FoldReply } from './FoldReply';
 import './fold.css';
 
@@ -77,15 +77,29 @@ const Turn = memo(function Turn({m, label, previous, edit, copy, copied, chatId}
   return <article className="fold-turn">
     <small><img width="21" height="21" alt="" src="/icon.svg"/>{label}</small>
     {m.error ? <div className="fold-error">{m.content}</div> : <FoldReply text={m.content}/>}
-    {m.lookup && chatId && <div className="live-actions">
-      <button onClick={()=>searchQuestion(chatId,m.id)}><Search size={16}/>Search Google</button>
-      {m.lookup==='offline' && window.FoldSearch &&
-        <button onClick={internetSettings}><Wifi size={16}/>Internet settings</button>}
-    </div>}
+    {m.lookup && chatId && <>
+      {!!m.sources?.length && <div className="live-sources">
+        {m.sources.map(s=><a href={s.href} key={s.href} referrerPolicy="no-referrer" rel="noopener noreferrer" target="_blank">
+          <ExternalLink size={14} aria-hidden/>{s.label}
+        </a>)}
+      </div>}
+      <div className={'live-actions '+m.lookup}>
+        {m.lookup==='searching' ? <button onClick={()=>stopSearch(chatId,m.id)}><Square size={14}/>Stop search</button> :
+          <button onClick={()=>searchQuestion(chatId,m.id)}>
+            {m.lookup==='answered'?<RefreshCw size={14}/>:<Search size={16}/>}
+            {m.lookup==='answered'?'Refresh':m.lookup==='manual'?'Search online':'Try again'}
+          </button>}
+        {m.checkedAt && <time dateTime={new Date(m.checkedAt).toISOString()}>
+          Checked {new Date(m.checkedAt).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}
+        </time>}
+        {m.lookup==='offline' && window.FoldSearch &&
+          <button onClick={internetSettings}><Wifi size={16}/>Internet settings</button>}
+      </div>
+    </>}
     {m.streaming && <span className="fold-dot" aria-label="Generating"/>}
     {m.interrupted && m.content !== 'Response interrupted.' && <p className="fold-limit" role="status">Response interrupted.</p>}
     {m.limited && <p className="fold-limit" role="status">Response limit reached. Ask Fold to continue from the last line.</p>}
-    {!m.streaming&&<footer>
+    {!m.streaming && m.lookup!=='searching' && <footer>
       <button onClick={()=>copy(m)}>{copied===m.id?<Check size={15}/>:<Copy size={15}/>}{copied===m.id?'Copied':copied?'Long press to copy':'Copy'}</button>
       {previous && <button onClick={()=>edit(previous)}>Edit request</button>}
     </footer>}
@@ -286,7 +300,7 @@ export function FoldChat(props: Props) {
       <button aria-label="Open navigation" className="md:invisible" onClick={props.menu}><Menu size={22}/></button>
       <button className="fold-badge" onClick={openModels} aria-label="Choose or install a model">
         <b><span>{conversation?.title || 'Fold AI'}</span><ChevronDown size={15}/></b>
-        <small>{usingPack ? model : props.coreName} · Offline</small>
+        <small>{usingPack ? model : props.coreName} · {autoSearch && (!usingPack || intent==='Chat')?'Local + web':'Offline'}</small>
       </button>
       <button aria-label="Chat history" onClick={props.historyPanel}><History size={20}/></button>
       <button aria-label="New chat" disabled={pending || props.coreBusy} onClick={()=>{selected?chats.fresh(selected):props.clearCore();follow.current=true;setShowLatest(false);setDraft('');setIntent('Chat');}}><SquarePen size={21}/></button>
@@ -305,7 +319,7 @@ export function FoldChat(props: Props) {
           <path fill="#e48258" d="M4 23h25L4 32z"/>
         </svg>
         <h1>{usingPack ? 'What’s on your mind?' : 'What shall we explore?'}</h1>
-        <p>{usingPack ? 'Ask, plan or code privately on this device.' : props.checked ? 'Try a question from 105 built-in lessons.' : 'Test your model with a prompt.'}</p>
+        <p>{usingPack ? 'Ask a question, plan a project or write code.' : props.checked ? 'Try a question from 105 built-in lessons.' : 'Test your model with a prompt.'}</p>
         {(usingPack || props.checked) && <div className="fold-starters">
           {(usingPack ? starters : coreStarters).map(([label,Icon,prefill],i)=><button key={label} onClick={()=>{
             setIntent(usingPack ? ['Chat','Plan','Code'][i] : 'Chat');
@@ -339,7 +353,7 @@ export function FoldChat(props: Props) {
           <option>Web</option><option>Kotlin</option><option>Java</option><option>Python</option>
         </select>:<button className="fold-model" onClick={openModels}>{selected?'Fold '+size(selected):props.coreName} <ChevronDown size={14}/></button>}
         {(!usingPack || intent==='Chat') && <button className="live-switch" aria-pressed={autoSearch}
-          title="Open Google automatically for live questions" aria-label="Auto-search Google" onClick={toggleSearch}>
+          title="Look up live questions in chat" aria-label="Auto-search online" onClick={toggleSearch}>
           <Globe size={16}/><span>{autoSearch?'Auto':'Off'}</span></button>}
         {selected && (pending || job.phase === 'generating') ? <button className="fold-send" aria-label="Stop generation" onClick={()=>post('stop',selected)}><Square size={15} fill="currentColor"/></button>:
           <button className="fold-send" disabled={!draft.trim()||busy} aria-label="Send message" onClick={submit}><ArrowUp size={23}/></button>}
@@ -352,8 +366,8 @@ export function FoldChat(props: Props) {
       }} aria-label="Models">
       <header><h2>Models</h2><button onClick={()=>setOpen(false)} aria-label="Close models"><X size={21}/></button></header>
       <label className="live-option">
-        <span><b>Auto-search Google</b><small>Open Google for live questions. Only the current question is shared. Dates and times use your device clock.</small></span>
-        <input type="checkbox" checked={autoSearch} onChange={toggleSearch} aria-label="Open Google for live questions"/>
+        <span><b>Auto-search online</b><small>Show answers in chat. Relevant searches go to public sources such as Google News, Wikipedia, Open-Meteo or Frankfurter. Chat history stays on this device.</small></span>
+        <input type="checkbox" checked={autoSearch} onChange={toggleSearch} aria-label="Allow automatic online lookups"/>
       </label>
       <article data-selected={!usingPack}>
         <button className="fold-choice" disabled={pending} onClick={()=>useModel(null)}>{props.coreName}{!usingPack&&<Check size={18}/>}</button>

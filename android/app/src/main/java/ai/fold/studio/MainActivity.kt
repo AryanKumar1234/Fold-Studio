@@ -22,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var foldBridge: FoldBridge
     private val chatFiles = ChatFiles(this)
+    private val liveSearch = LiveSearch(this)
     private val localHost = "appassets.androidplatform.net"
     private val localEntryUrl = "https://$localHost/index.html"
 
@@ -123,7 +124,7 @@ class MainActivity : AppCompatActivity() {
         foldBridge = FoldBridge(filesDir, assets)
         foldBridge.attach(webView)
         chatFiles.attach(webView)
-        LiveSearch(this).attach(webView)
+        liveSearch.attach(webView)
         // Keep the whole WebView inside the usable window, including when the IME opens.
         val viewport = FrameLayout(this).apply { addView(webView) }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(viewport) { view, insets ->
@@ -184,6 +185,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        liveSearch.close()
         foldBridge.close()
         webView.destroy()
         super.onDestroy()
