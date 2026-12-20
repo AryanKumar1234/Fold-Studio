@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/test-qwen.yml
-      - scripts/qwen/**
+      - scripts/qwen/ModelPackTest.java
       - android/app/src/main/java/app/fold/studio/ModelPack.java
 permissions:
   contents: read

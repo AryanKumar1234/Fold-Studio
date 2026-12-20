@@ -1,0 +1,61 @@
+name: Build Qwen runtime
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-qwen.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, linux]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: compiled
+        with:
+          key: fold-b10000-${{ matrix.platform }}-${{ hashFiles('scripts/qwen/CMakeLists.txt', 'scripts/qwen/fold.cpp', '.github/workflows/native-qwen.yml') }}
+          path: runtime
+      - uses: actions/checkout@v4
+        if: steps.compiled.outputs.cache-hit != 'true'
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 47a39665e7081dc482feec169961acc09750a5c4
+          persist-credentials: false
+          path: llama-src
+      - name: Compile the verified source for ${{ matrix.platform }}
+        if: steps.compiled.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "${{ matrix.platform }}" == android ]]; then
+            ndk="$ANDROID_HOME/ndk/28.2.13676358"
+            if [ ! -d "$ndk" ]; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null; fi
+            flags=(-DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static -DGGML_CPU_ARM_ARCH=armv8-a)
+          fi
+          cmake -S scripts/qwen -B build/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_SOURCE="$PWD/llama-src" "${flags[@]}"
+          cmake --build build/runtime --target fold -j 4
+          mkdir runtime
+          if [[ "${{ matrix.platform }}" == android ]]; then
+            "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded build/runtime/libfold.so -o runtime/libfold.so
+            readelf -d runtime/libfold.so | grep NEEDED
+            nm -D runtime/libfold.so > native.txt
+            grep Java_app_fold_studio_Engine_run native.txt
+            grep Java_app_fold_studio_Engine_stop native.txt
+          else
+            cp build/runtime/fold runtime/fold
+          fi
+          cp llama-src/LICENSE runtime/LLAMA.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen-${{ matrix.platform }}
+          path: runtime/
+          retention-days: 7
