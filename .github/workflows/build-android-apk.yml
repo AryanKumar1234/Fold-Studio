@@ -60,6 +60,15 @@ jobs:
           curl --retry 5 --retry-connrefused -fsS -o /dev/null http://127.0.0.1:4173/
           node "$RUNNER_TEMP/chat-test/browser.mjs"
 
+      - name: Collect phone layout checks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-ui-checks
+          path: ui-checks/
+          retention-days: 1
+          if-no-files-found: ignore
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

@@ -4,6 +4,12 @@ import { strict as assert } from 'node:assert';
 const browser = await chromium.launch({channel:'chrome',headless:true});
 try {
   const page = await browser.newPage({viewport:{width:360,height:740}, serviceWorkers:'block'});
+  const snap = async name => {
+    await page.waitForTimeout(400);
+    await page.screenshot({path:'ui-checks/'+name+'.png'});
+    const width = await page.evaluate(()=>document.querySelector('.studio-page')?.scrollWidth ?? document.body.scrollWidth);
+    console.log('Layout',name,width);
+  };
   const errors = [];
   page.on('pageerror', e => { console.error(e.message); errors.push(e.message); });
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ?
@@ -35,7 +41,7 @@ try {
   const back = async () => assert.equal(await page.evaluate(()=>window.foldBack()),true);
   const menu = async name => {
     await button('Open navigation').click();
-    await button(name).click();
+    await page.getByRole('dialog',{name:'Navigation'}).getByRole('button',{name,exact:true}).click();
     await page.getByRole('dialog',{name:'Navigation'}).waitFor({state:'hidden'});
   };
   await button('Back').click();
@@ -50,6 +56,7 @@ try {
   await picker.click();
   await button('Open Training').click();
   await button('Continue +100').waitFor();
+  await snap('training');
   await button('Run +20').click();
   await button('Pause Training').waitFor();
   await back();
@@ -90,7 +97,25 @@ try {
     };
   });
   await page.reload();
+  await picker.waitFor();
+  await snap('home');
+  await button('Open navigation').click();
+  await snap('navigation');
+  await back();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  for (const tab of ['Dataset','Architecture','Playground','Repository']) {
+    await menu(tab);
+    await snap(tab);
+    await back();
+    await picker.waitFor();
+  }
+  await page.setViewportSize({width:360,height:390});
+  await editor.fill('typing');
+  await snap('keyboard');
+  await editor.fill('');
+  await page.setViewportSize({width:360,height:740});
   await page.getByRole('button',{name:/Install Qwen Chat/}).click();
+  await snap('models');
   await page.getByRole('button',{name:'Install Qwen',exact:true}).click();
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Resume download'}).click();
