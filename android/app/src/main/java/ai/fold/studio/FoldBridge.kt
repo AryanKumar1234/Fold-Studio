@@ -10,14 +10,15 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.fold.studio.Engine
+import app.fold.studio.FoldPrompt
 import app.fold.studio.ModelPack
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
 /** A single native job at a time. The page can select only IDs in the signed catalog. */
-class QwenBridge(dir: File, assets: AssetManager) {
-    private val packs = ModelPack.catalog(dir, assets.open("qwen.tsv"))
+class FoldBridge(dir: File, assets: AssetManager) {
+    private val packs = ModelPack.catalog(dir, assets.open("fold.tsv"))
     private val ui = Handler(Looper.getMainLooper())
     private var client: JavaScriptReplyProxy? = null
     private var phase = "idle"
@@ -73,24 +74,16 @@ class QwenBridge(dir: File, assets: AssetManager) {
                         send("failed")
                         return@addWebMessageListener
                     }
-                    val prompt = buildString {
-                        append("<|im_start|>system\nYou are Fold, an offline assistant powered by Qwen. Give direct, helpful answers. For code, use plain text without Markdown fences.<|im_end|>\n")
-                        for (i in 0 until turns.length()) {
-                            append(if (i % 2 == 0) "<|im_start|>user\n" else "<|im_start|>assistant\n")
-                            append(turns.optString(i).replace("<|", "< |"))
-                            append("<|im_end|>\n")
-                        }
-                        append("<|im_start|>assistant\n")
-                        // Qwen3.5's non-thinking template for responsive on-device text generation.
-                        if (pack.id == "2" || pack.id == "4") append("<think>\n\n</think>\n\n")
-                    }
+                    val messages = Array(turns.length()) { turns.optString(it) }
+                    val prompt = FoldPrompt.format(pack.id, *messages)
+                    val budget = if (FoldPrompt.code(messages.last())) 4096 else 3072
                     runJob("generating") {
                         val engine = Engine({ partial ->
                             ui.post { if (!closed && !cancelled) { response = partial; send("stream") } }
                         }, { cancelled || closed })
                         if (!cancelled && !closed) {
-                            val text = engine.generate(pack.file.absolutePath, prompt)
-                            if (text.isBlank()) throw IllegalStateException("Qwen returned no text. Try a shorter prompt.")
+                            val text = engine.generate(pack.file.absolutePath, prompt, budget)
+                            if (text.isBlank()) throw IllegalStateException("Fold returned no text. Try a shorter prompt.")
                             ui.post { response = text }
                         }
                     }
@@ -129,7 +122,7 @@ class QwenBridge(dir: File, assets: AssetManager) {
                 if (!closed && !cancelled) action()
                 ""
             } catch (e: LinkageError) {
-                "The Qwen runtime is incompatible with this device."
+                "The Fold runtime is incompatible with this device."
             } catch (e: Exception) {
                 if (cancelled) "" else if (job == "download" && e !is java.io.InterruptedIOException &&
                     e.javaClass != java.io.IOException::class.java) "Download interrupted. Check your connection and resume."

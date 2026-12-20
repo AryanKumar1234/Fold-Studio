@@ -7,7 +7,7 @@ import java.util.*;
 
 public class ModelPackTest {
     private static Map<String,ModelPack> catalog(File dir) throws Exception {
-        return ModelPack.catalog(dir, new FileInputStream("android/app/src/main/assets/qwen.tsv"));
+        return ModelPack.catalog(dir, new FileInputStream("android/app/src/main/assets/fold.tsv"));
     }
     public static void main(String[] args) throws Exception {
         File dir = Files.createTempDirectory("fold-pack-test").toFile();

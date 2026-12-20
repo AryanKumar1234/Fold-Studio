@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
-    paths-ignore: [".github/workflows/qwen-library.yml", ".github/workflows/native-qwen.yml", "scripts/qwen/**", "android/app/src/main/assets/qwen.tsv", "android/app/src/main/assets/Notice.txt"]
+    paths-ignore: [".github/workflows/qwen-library.yml", ".github/workflows/native-fold.yml", "scripts/fold/**", "android/app/src/main/assets/fold.tsv", "android/app/src/main/assets/Notice.txt"]
   workflow_dispatch:
     inputs:
       publish:
@@ -70,11 +70,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Verify Qwen runtime and license and test the model installer
+      - name: Verify Fold runtime and license and test the model installer
         run: |
           set -euo pipefail
           src=android/app/src/main/java/app/fold/studio
-          javac -d "$RUNNER_TEMP/test" "$src/ModelPack.java" "$src/Engine.java" scripts/qwen/ModelPackTest.java
+          javac -d "$RUNNER_TEMP/test" "$src/ModelPack.java" "$src/Engine.java" scripts/fold/ModelPackTest.java
           java -cp "$RUNNER_TEMP/test" app.fold.studio.ModelPackTest
           curl -fsSL --retry 4 https://github.com/AryanKumar1234/Fold-Studio/releases/download/qwen-chat-3b-q4km/LICENSE.txt -o android/app/src/main/assets/QWEN-3B-LICENSE.txt
           echo 'ef52482bb785733093dc9a2e8edd8e764c77d12d8e9d8f10a80c9b547d32d0f9  android/app/src/main/assets/QWEN-3B-LICENSE.txt' | sha256sum -c -

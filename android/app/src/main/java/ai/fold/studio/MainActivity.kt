@@ -20,7 +20,7 @@ import java.io.IOException
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
-    private lateinit var qwen: QwenBridge
+    private lateinit var foldBridge: FoldBridge
     private val localHost = "appassets.androidplatform.net"
     private val localEntryUrl = "https://$localHost/index.html"
 
@@ -119,8 +119,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        qwen = QwenBridge(filesDir, assets)
-        qwen.attach(webView)
+        foldBridge = FoldBridge(filesDir, assets)
+        foldBridge.attach(webView)
         // Keep the whole WebView inside the usable window, including when the IME opens.
         val viewport = FrameLayout(this).apply { addView(webView) }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(viewport) { view, insets ->
@@ -171,7 +171,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        qwen.close()
+        foldBridge.close()
         webView.destroy()
         super.onDestroy()
     }
