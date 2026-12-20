@@ -18,7 +18,7 @@ export default defineConfig(() => {
           name: 'Fold AI Studio',
           short_name: 'Fold AI',
           description: 'Build, train, and chat with Fold Core 1M and Fold Assistant on desktop or Android.',
-          theme_color: '#0f172a',
+          theme_color: '#faf9f6',
           background_color: '#ffffff',
           display: 'standalone',
           start_url: '/',

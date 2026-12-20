@@ -1,0 +1,9 @@
+# Fold Studio offline chat
+
+Fold Core 1M is bundled and trainable. The optional Qwen2.5 Instruct 1.5B chat model is inference-only. The models have separate conversations and separate weights.
+
+On 64-bit ARM devices running Android 9 or later with an up-to-date WebView, open Chat and tap Install Qwen Chat 1.5B. The same controls are available under the Fold AI title. Download on Wi-Fi if possible. Keep Studio open. You can pause, reopen the model menu and resume later. The download occupies 1,117,320,736 bytes. Leave extra free space for the app and working memory. After verification Qwen activates automatically. Use the model menu to switch back or remove the download. Uninstalling Studio clears downloaded files.
+
+The [GitHub release](https://github.com/AryanKumar1234/Fold-Studio/releases/tag/qwen-chat-1.5b-q4km) contains the unchanged model, license, attribution and SHA-256. ModelPack.java only accepts that verified binary. No account or API key is used for local chat. The phone sends no prompts to GitHub. The release installer needs internet access, but subsequent chats work locally. Fold Chat, Plan and Code are text generation modes. They do not execute code or run the separate Fold2 app builder.
+
+The Fold2 mark, UI styling, ChatML protocol and native engine come from [Fold-AI at 2f4a65c](https://github.com/AryanKumar1234/Fold-AI/tree/2f4a65c02bdf8d7d515811d1d5ee5e909e1c0e11/android). Fold2 has no separate manifest launcher icon, so Studio uses its in-chat vector mark in both places. Its original ARM64 libfold.so is copied unchanged and matched by JNI names. See the packaged LLAMA.txt for the MIT license. The smoke test compiles the matching source on Linux against llama.cpp b5046. This tests actual downloads and CPU generation separately from the mobile browser UI. It does not emulate Android.

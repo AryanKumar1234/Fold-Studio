@@ -19,6 +19,7 @@ import java.io.IOException
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var qwen: QwenBridge
     private val localHost = "appassets.androidplatform.net"
     private val localEntryUrl = "https://$localHost/index.html"
 
@@ -45,7 +46,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = Color.parseColor("#0F172A")
+        window.statusBarColor = Color.parseColor("#FAF9F6")
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
 
         val assetLoader = WebViewAssetLoader.Builder()
             .setDomain(localHost)
@@ -93,7 +96,7 @@ class MainActivity : AppCompatActivity() {
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
                     val uri = request?.url ?: return null
-                    if (uri.host == localHost) {
+                    if (uri.scheme == "https" && uri.host == localHost) {
                         return assetLoader.shouldInterceptRequest(uri)
                     }
                     return super.shouldInterceptRequest(view, request)
@@ -104,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                     request: WebResourceRequest?
                 ): Boolean {
                     val uri = request?.url ?: return false
-                    if (uri.host == localHost) {
+                    if (uri.scheme == "https" && uri.host == localHost) {
                         return false
                     }
                     if (uri.scheme == "https" || uri.scheme == "http") {
@@ -115,6 +118,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        qwen = QwenBridge(filesDir)
+        qwen.attach(webView)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+            val types = androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                androidx.core.view.WindowInsetsCompat.Type.displayCutout() or
+                androidx.core.view.WindowInsetsCompat.Type.ime()
+            val pad = insets.getInsets(types)
+            view.setPadding(pad.left, pad.top, pad.right, pad.bottom)
+            insets
+        }
         setContentView(webView)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -141,6 +154,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        qwen.close()
         webView.destroy()
         super.onDestroy()
     }

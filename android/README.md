@@ -4,6 +4,8 @@ Use **Build Android APK** in GitHub Actions. The job runs model tests, builds th
 
 For local builds, run npm install and npm run build at the repository root. Replace the entire contents of android/app/src/main/assets/web with the new dist output before running Gradle. The checked-in WebView assets are a historical snapshot. The workflow always refreshes them.
 
+For the optional Fold2 Qwen model, see [the model guide](../models/README.md).
+
 ## Offline model
 
 Fold Core 1M is a small, single-turn English learning model. Its 1,047,212 weights occupy 4,188,848 bytes on disk. The bundled chat checks each generation against a local lesson, retries with a similar known question when needed, and asks for a rephrase outside its coverage. The app labels checked and guided replies. Playground shows unconstrained predictions. No network or other model is used for local answers.

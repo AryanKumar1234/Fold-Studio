@@ -1,0 +1,41 @@
+name: Test Qwen download and inference
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/test-qwen.yml
+      - scripts/qwen/**
+      - android/app/src/main/java/app/fold/studio/ModelPack.java
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Pause, resume and validate the real public model with the Android installer
+        run: |
+          mkdir -p "$RUNNER_TEMP/model"
+          javac -d "$RUNNER_TEMP/test" android/app/src/main/java/app/fold/studio/ModelPack.java scripts/qwen/ModelPackTest.java
+          java -cp "$RUNNER_TEMP/test" app.fold.studio.ModelPackTest "$RUNNER_TEMP/model"
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 74d4f5b041ad837153b0e90fc864b8290e01d8d5
+          persist-credentials: false
+          path: llama-src
+      - name: Run Fold2's matching host engine and actual model on CPU
+        run: |
+          set -euo pipefail
+          cmake -S scripts/qwen -B build/smoke -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_SOURCE="$PWD/llama-src"
+          cmake --build build/smoke --target fold -j 4
+          printf '<|im_start|>system\nYou are Fold, an offline assistant powered by Qwen. Give direct, helpful answers.<|im_end|>\n<|im_start|>user\nWhat is 17 plus 25? Reply with just the number.<|im_end|>\n<|im_start|>assistant\n' | build/smoke/fold "$RUNNER_TEMP/model/conversation15.gguf" | tee answer.txt
+          grep -w 42 answer.txt

@@ -21,6 +21,7 @@ import { ArchitectureView } from './components/ArchitectureView';
 import { DatasetView } from './components/DatasetView';
 import { PlaygroundView } from './components/PlaygroundView';
 import { RepositoryView } from './components/RepositoryView';
+import { FoldChat } from './components/FoldChat';
 import { ChatView, type AssistantSpecialty, type ChatEngineMode } from './components/ChatView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import type {
@@ -127,15 +128,8 @@ export default function App() {
   const [ghConnected, setGhConnected] = useState(false);
   const [ghLogin, setGhLogin] = useState<string | null>(null);
   const [bundleVersion, setBundleVersion] = useState(0);
-  const [chatMode, setChatMode] = useState<ChatEngineMode>(() => {
-    if (typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net') {
-      return 'local';
-    }
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      return 'local';
-    }
-    return 'assistant';
-  });
+  const [chatMode, setChatMode] = useState<ChatEngineMode>('local');
+  const localScreen = activeTab === 'chat' && chatMode === 'local';
   const [assistantSpecialty, setAssistantSpecialty] = useState<AssistantSpecialty>('android');
   const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
   const [localChatMessages, setLocalChatMessages] = useState<ChatMessage[]>([]);
@@ -718,7 +712,7 @@ export default function App() {
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 px-4 md:px-8 border-b border-slate-200 bg-white flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20">
+        {!localScreen && <header className="h-14 px-4 md:px-8 border-b border-slate-200 bg-white flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -745,9 +739,24 @@ export default function App() {
               {activeTab === 'repository' ? 'Back to Training' : 'Export Model'}
             </button>
           </div>
-        </header>
+        </header>}
 
-        <main className="flex-1 p-4 md:p-8 max-w-[1240px] w-full mx-auto">
+        <main className={localScreen ? 'flex-1 min-w-0 w-full' : 'flex-1 p-4 md:p-8 max-w-[1240px] w-full mx-auto'}>
+          <div hidden={!localScreen}>
+            <FoldChat
+              menu={() => setMobileNavOpen(true)}
+              assistant={() => setChatMode('assistant')}
+              coreName={modelRef.current.config.name}
+              checked={checkedChat}
+              temperature={chatTemperature}
+              setTemperature={setChatTemperature}
+              coreMessages={localChatMessages}
+              coreBusy={isLocalGenerating}
+              coreSend={text => { void handleSendChatMessage(text); }}
+              clearCore={() => setLocalChatMessages([])}
+              showTraining={() => setActiveTab('training')}
+            />
+          </div>
           {activeTab === 'training' && (
             <TrainingView
               modelConfig={modelConfig}
@@ -779,7 +788,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'chat' && (
+          {activeTab === 'chat' && chatMode === 'assistant' && (
             <ChatView
               checkedChat={checkedChat}
               mode={chatMode}
@@ -827,8 +836,7 @@ export default function App() {
               onChangeModelConfig={handleChangeModelConfig}
               onChangeTrainingConfig={(patch) => setTrainingConfig((prev) => ({ ...prev, ...patch }))}
               onRebuildModel={() => {
-                setTrainingConfig(cfg => ({ ...cfg, maxSteps: modelRef.current.step + 100 }));
-      return;
+                rebuildModel();
                 setActiveTab('training');
               }}
             />

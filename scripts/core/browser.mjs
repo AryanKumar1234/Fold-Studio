@@ -14,16 +14,56 @@ try {
   await page.getByRole('button',{name:'Retry'}).waitFor({timeout:10000});
   await page.unroute('**/models/*.bin');
   await page.getByRole('button',{name:'Retry'}).click();
-  await page.getByRole('tab',{name:'Local Model'}).click({timeout:10000});
+  const picker = page.getByRole('button',{name:'Choose or install a model'});
+  await picker.waitFor({timeout:10000});
   await page.context().setOffline(true);
   for (const [index,temp] of [0.25,1.50].entries()) {
+    await picker.click();
     const slider = page.locator('#chat-temp');
     if (temp===1.5) await slider.press('End');
     assert.equal(Number(await slider.inputValue()), temp);
+    await page.getByRole('button',{name:'Close models'}).click();
     await page.getByLabel('Message input').fill('Hi');
     await page.getByRole('button',{name:'Send message',exact:true}).click();
     await page.getByText("Hi! I'm Fold. What would you like to learn today?",{exact:true}).nth(index).waitFor({timeout:10000});
     console.log('Offline greeting verified at temperature', temp);
   }
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'Architecture',exact:true}).click();
+  await page.getByRole('heading',{name:'Architecture & Optimizer'}).waitFor();
+  await page.context().setOffline(false);
+  // Script the transport only. ModelPackTest covers the real HTTPS installer.
+  await page.addInitScript(() => {
+    window.FoldQwen = {
+      postMessage(body) {
+        const req = JSON.parse(body);
+        const send = change => setTimeout(()=>this.onmessage({data:JSON.stringify({
+          event:'state',phase:'idle',bytes:0,total:1117320736,installed:false,error:'',...change
+        })}),5);
+        if (req.op==='status') send({});
+        if (req.op==='install') {
+          if (!this.paused) send({phase:'download',bytes:10000000});
+          else send({installed:true,bytes:1117320736});
+        }
+        if (req.op==='stop') { this.paused=true; send({bytes:10000000}); }
+        if (req.op==='chat') send({installed:true,event:'answer',text:'Bridge response received'});
+        if (req.op==='remove') send({});
+      }
+    };
+  });
+  await page.reload();
+  await page.getByRole('button',{name:/Install Qwen Chat/}).click();
+  await page.getByRole('button',{name:'Install Qwen',exact:true}).click();
+  await page.getByRole('button',{name:'Pause',exact:true}).click();
+  await page.getByRole('button',{name:'Resume download'}).click();
+  await page.getByText('Qwen Chat 1.5B · Offline',{exact:true}).waitFor();
+  await page.getByLabel('Message input').fill('Hello');
+  await page.getByLabel('Send message').click();
+  await page.getByText('Bridge response received').waitFor();
+  await picker.click();
+  await page.getByText('Remove model',{exact:true}).click();
+  await page.getByText('Confirm removal from this phone').click();
+  await page.getByRole('button',{name:'Install Qwen',exact:true}).waitFor();
+  console.log('Model picker and install, pause, resume, chat, remove UI passed with scripted transport');
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

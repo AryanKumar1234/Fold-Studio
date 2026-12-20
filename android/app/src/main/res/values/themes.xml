@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="fold_background">#FAF9F6</color>
     <style name="Theme.FoldAIStudio" parent="Theme.Material3.Light.NoActionBar">
-        <item name="colorPrimary">#1D4ED8</item>
+        <item name="colorPrimary">#AD492D</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="android:statusBarColor">#0F172A</item>
-        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:statusBarColor">#FAF9F6</item>
+        <item name="android:windowBackground">#FAF9F6</item>
     </style>
 </resources>

@@ -58,6 +58,17 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Verify Fold2 engine and test the model installer
+        run: |
+          set -euo pipefail
+          src=android/app/src/main/java/app/fold/studio
+          javac -d "$RUNNER_TEMP/test" "$src/ModelPack.java" "$src/Engine.java" scripts/qwen/ModelPackTest.java
+          java -cp "$RUNNER_TEMP/test" app.fold.studio.ModelPackTest
+          so=android/app/src/main/jniLibs/arm64-v8a/libfold.so
+          echo "44779a0fa5249bacfbe7bace2a2456e7bb8eb2c61fb8db9ba307e0dc2e1ce110  $so" | sha256sum -c -
+          nm -D "$so" | grep 'Java_app_fold_studio_Engine_run'
+          nm -D "$so" | grep 'Java_app_fold_studio_Engine_stop'
+
       - name: Configure Android SDK (API 35)
         shell: bash
         run: |
@@ -96,6 +107,10 @@ jobs:
           set -euo pipefail
           apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
           unzip -tq "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/files.txt"
+          if grep -Ei '[.]gguf($|[.])' "$RUNNER_TEMP/files.txt"; then exit 1; fi
+          test "$(stat -c%s "$apk")" -lt 30000000
+          unzip -p "$apk" lib/arm64-v8a/libfold.so | cmp - android/app/src/main/jniLibs/arm64-v8a/libfold.so
           unzip -p "$apk" assets/web/models/fold-core-1m.bin | cmp - public/models/fold-core-1m.bin
           unzip -p "$apk" assets/web/index.html | cmp - dist/index.html
           node -e "const m=require('./src/ml/pretrained-meta.json'); if (require('fs').statSync('public'+m.weightsUrl).size !== m.parameterCount*4) process.exit(1)"
@@ -171,6 +186,6 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
-          printf 'Fold Core 1M for Android 7.0 and newer. Local chat covers 105 short English lessons. It checks generated answers against those lessons and may ask you to rephrase. Use Playground to see raw generation.\n\nBefore installing, export local work from v1.1.0 and uninstall it. Its one-time signing key cannot sign this update.\n\n%s\n\nSHA-256\n%s\n' "$SIGNING" "$(cat SHA256SUMS)" > notes.txt
+          printf 'Studio workspace with Fold2 chat and the Fold logo. Designed for ARM64 Android phones. Fold Core 1M works immediately. On Android 9+ with a current WebView, tap Install Qwen Chat 1.5B to download the optional 1.12 GB model from GitHub. No Qwen weights are packaged in this APK.\n\nExport local work before uninstalling v1.2.0. Its one-time signing key cannot sign this update.\n\n%s\n\nSHA-256\n%s\n' "$SIGNING" "$(cat SHA256SUMS)" > notes.txt
           gh release create "v$VERSION" Fold-AI-Studio-Offline.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fold AI Studio $VERSION" --notes-file notes.txt
           gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json url,assets
