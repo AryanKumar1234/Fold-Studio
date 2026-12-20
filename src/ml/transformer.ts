@@ -361,7 +361,7 @@ export class FoldTransformer {
   private readonly mMap: Map<string, Float64Array>;
   private readonly vMap: Map<string, Float64Array>;
 
-  constructor(config: ModelConfig) {
+  constructor(config: ModelConfig, weights?: Float32Array) {
     if (config.nEmbd % config.nHead !== 0) {
       throw new Error(`nEmbd (${config.nEmbd}) must be divisible by nHead (${config.nHead})`);
     }
@@ -374,8 +374,11 @@ export class FoldTransformer {
     const embStd = 0.04;
     const resScale = 1 / Math.sqrt(2 * Math.max(1, config.nLayers));
 
-    this.tokEmb = initNormal(V * D, embStd, rng);
-    this.posEmb = initNormal(B * D, embStd, rng);
+    // A checkpoint replaces every weight. Skip a million Gaussian samples at startup.
+    const normal = (length: number, scale: number) =>
+      weights ? new Float64Array(length) : initNormal(length, scale, rng);
+    this.tokEmb = normal(V * D, embStd);
+    this.posEmb = normal(B * D, embStd);
     this.layers = [];
     for (let l = 0; l < config.nLayers; l += 1) {
       const attnStd = 1 / Math.sqrt(D);
@@ -384,25 +387,25 @@ export class FoldTransformer {
       this.layers.push({
         ln1G: initFill(D, 1),
         ln1B: initFill(D, 0),
-        wq: initNormal(D * D, attnStd * 0.5, rng),
+        wq: normal(D * D, attnStd * 0.5),
         bq: initFill(D, 0),
-        wk: initNormal(D * D, attnStd * 0.5, rng),
+        wk: normal(D * D, attnStd * 0.5),
         bk: initFill(D, 0),
-        wv: initNormal(D * D, attnStd * 0.5, rng),
+        wv: normal(D * D, attnStd * 0.5),
         bv: initFill(D, 0),
-        wo: initNormal(D * D, attnStd * resScale * 0.5, rng),
+        wo: normal(D * D, attnStd * resScale * 0.5),
         bo: initFill(D, 0),
         ln2G: initFill(D, 1),
         ln2B: initFill(D, 0),
-        w1: initNormal(D * M, ffnInStd * 0.5, rng),
+        w1: normal(D * M, ffnInStd * 0.5),
         b1: initFill(M, 0),
-        w2: initNormal(M * D, ffnOutStd * 0.5, rng),
+        w2: normal(M * D, ffnOutStd * 0.5),
         b2: initFill(D, 0),
       });
     }
     this.lnfG = initFill(D, 1);
     this.lnfB = initFill(D, 0);
-    this.lmHead = initNormal(D * V, 1 / Math.sqrt(D) * 0.5, rng);
+    this.lmHead = normal(D * V, 1 / Math.sqrt(D) * 0.5);
     this.lmBias = initFill(V, 0);
 
     this.paramEntries = [
@@ -439,11 +442,7 @@ export class FoldTransformer {
     this.gradMap = new Map();
     this.mMap = new Map();
     this.vMap = new Map();
-    for (const entry of this.paramEntries) {
-      this.gradMap.set(entry.key, new Float64Array(entry.array.length));
-      this.mMap.set(entry.key, new Float64Array(entry.array.length));
-      this.vMap.set(entry.key, new Float64Array(entry.array.length));
-    }
+    if (weights) this.loadWeightsBinary(weights);
   }
 
   get parameterCount(): number {
@@ -457,7 +456,14 @@ export class FoldTransformer {
   }
 
   getGrad(key: string): Float64Array {
-    const g = this.gradMap.get(key);
+    let g = this.gradMap.get(key);
+    if (!g) {
+      const param = this.paramEntries.find(entry => entry.key === key);
+      if (param) {
+        g = new Float64Array(param.array.length);
+        this.gradMap.set(key, g);
+      }
+    }
     if (!g) throw new Error(`Unknown parameter key: ${key}`);
     return g;
   }
@@ -806,6 +812,13 @@ export class FoldTransformer {
     const maxStart = Math.max(0, trainIds.length - T - 1);
     const batchSize = Math.max(1, cfg.batchSize);
 
+    // Chat-only sessions never need optimizer buffers.
+    if (!this.mMap.size) {
+      for (const entry of this.paramEntries) {
+        this.mMap.set(entry.key, new Float64Array(entry.array.length));
+        this.vMap.set(entry.key, new Float64Array(entry.array.length));
+      }
+    }
     this.zeroGrads();
     let batchLoss = 0;
     const invBatch = 1 / batchSize;
@@ -954,18 +967,22 @@ export class FoldTransformer {
       }
 
       const rawProbs = softmaxArray(scaled, 0, V);
+      // Most chat completions need just the best 1–8 tokens. Keep stable
+      // tie ordering without allocating and sorting the full vocabulary.
       const ranked: TokenCandidate[] = [];
       for (let v = 0; v < V; v += 1) {
-        ranked.push({
+        if (ranked.length === topK && rawProbs[v] <= ranked[topK - 1].probability) continue;
+        let at = ranked.length;
+        while (at && ranked[at - 1].probability < rawProbs[v]) at--;
+        ranked.splice(at, 0, {
           tokenId: v,
           token: tokenizer.chars[v] ?? '',
           logit: logits[lastOff + v],
           probability: rawProbs[v],
         });
+        if (ranked.length > topK) ranked.pop();
       }
-      ranked.sort((a, b) => b.probability - a.probability);
-
-      const candidates = ranked.slice(0, topK);
+      const candidates = ranked;
       const sumTop = candidates.reduce((acc, c) => acc + c.probability, 0);
       const normalized = candidates.map((c) => ({
         ...c,

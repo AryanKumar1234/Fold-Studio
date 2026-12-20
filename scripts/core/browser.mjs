@@ -31,6 +31,44 @@ try {
   await page.getByRole('button',{name:'Open navigation'}).click();
   await page.getByRole('button',{name:'Architecture',exact:true}).click();
   await page.getByRole('heading',{name:'Architecture & Optimizer'}).waitFor();
+  const button = name => page.getByRole('button',{name,exact:true});
+  const back = async () => assert.equal(await page.evaluate(()=>window.foldBack()),true);
+  const menu = async name => {
+    await button('Open navigation').click();
+    await button(name).click();
+    await page.getByRole('dialog',{name:'Navigation'}).waitFor({state:'hidden'});
+  };
+  await button('Back').click();
+  const editor = page.getByLabel('Message input');
+  await editor.fill('Keep my draft');
+  await picker.click();
+  await back();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  await button('Open navigation').click();
+  await back();
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  await picker.click();
+  await button('Open Training').click();
+  await button('Continue +100').waitFor();
+  await button('Run +20').click();
+  await button('Pause Training').waitFor();
+  await back();
+  await picker.waitFor();
+  assert.equal(await editor.inputValue(),'Keep my draft');
+  await button('Training in progress').click();
+  await button('Pause Training').click();
+  await page.locator('.train-heading').getByText('Paused').waitFor();
+  const step = await page.locator('.train-progress strong').innerText();
+  assert.ok(Number(step.replace(/,/g,'')) > 2400);
+  await menu('Playground');
+  await button('Generate Completion').waitFor();
+  await back();
+  await button('Resume Training').waitFor();
+  await button('Back').click();
+  await picker.waitFor();
+  assert.equal(await editor.inputValue(),'Keep my draft');
+  assert.equal(await page.evaluate(()=>window.foldBack()),false);
+  console.log('Navigation during real worker training passed, paused at step',step);
   await page.context().setOffline(false);
   // Script the transport only. ModelPackTest covers the real HTTPS installer.
   await page.addInitScript(() => {

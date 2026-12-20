@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Android signing material belongs outside source control.
+*.p12
+*.keystore
+*.jks

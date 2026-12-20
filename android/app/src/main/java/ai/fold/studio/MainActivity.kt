@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.widget.FrameLayout
 import android.webkit.MimeTypeMap
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -120,7 +121,9 @@ class MainActivity : AppCompatActivity() {
 
         qwen = QwenBridge(filesDir)
         qwen.attach(webView)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+        // Keep the whole WebView inside the usable window, including when the IME opens.
+        val viewport = FrameLayout(this).apply { addView(webView) }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(viewport) { view, insets ->
             val types = androidx.core.view.WindowInsetsCompat.Type.systemBars() or
                 androidx.core.view.WindowInsetsCompat.Type.displayCutout() or
                 androidx.core.view.WindowInsetsCompat.Type.ime()
@@ -128,15 +131,29 @@ class MainActivity : AppCompatActivity() {
             view.setPadding(pad.left, pad.top, pad.right, pad.bottom)
             insets
         }
-        setContentView(webView)
+        setContentView(viewport)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            private var waiting = false
+
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                if (waiting) return
+                waiting = true
+                // React tabs and the model sheet share a single WebView URL.
+                webView.evaluateJavascript("typeof window.foldBack === 'function' && window.foldBack()") { handled ->
+                    waiting = false
+                    if (isDestroyed || isFinishing || handled == "true") return@evaluateJavascript
+                    if (webView.canGoBack()) {
+                        webView.goBack()
+                    } else {
+                        isEnabled = false
+                        try {
+                            onBackPressedDispatcher.onBackPressed()
+                        } finally {
+                            // On Android 12+ Back at the root may only background the app.
+                            isEnabled = true
+                        }
+                    }
                 }
             }
         })

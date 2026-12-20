@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState, useEffect } from 'react';
 import type { TrainingStepMetric } from '../ml/types';
 
 interface LossChartProps {
@@ -6,13 +6,20 @@ interface LossChartProps {
   maxSteps: number;
 }
 
-export function LossChart({ history, maxSteps }: LossChartProps) {
+export const LossChart = memo(function LossChart({ history, maxSteps }: LossChartProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [metricView, setMetricView] = useState<'loss' | 'grad'>('loss');
 
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 640px)').matches);
+  useEffect(() => {
+    const query = matchMedia('(max-width: 640px)');
+    const resize = () => setCompact(query.matches);
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
   const chart = useMemo(() => {
-    const width = 760;
-    const height = 250;
+    const width = compact ? 354 : 760;
+    const height = compact ? 182 : 250;
     const padL = 48;
     const padR = 16;
     const padT = 18;
@@ -85,7 +92,7 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
       yTicks,
       xTicks,
     };
-  }, [history, maxSteps, metricView]);
+  }, [history, maxSteps, metricView, compact]);
 
   const activePoint = hoverIdx !== null && history[hoverIdx] ? history[hoverIdx] : null;
 
@@ -94,11 +101,11 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">
-            {metricView === 'loss' ? 'Cross-Entropy Loss Curve' : 'Global Gradient L2 Norm'}
+            {metricView === 'loss' ? 'Loss curve' : 'Gradient norm'}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {metricView === 'loss'
-              ? 'Training batch loss (cobalt) and held-out validation loss (amber)'
+              ? <><span style={{color:'#ab482a'}}>● Training</span>　<span style={{color:'#377674'}}>● Validation</span></>
               : 'Raw pre-clip gradient norm per optimizer step'}
           </p>
         </div>
@@ -172,7 +179,7 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
                     x2={chart.width - chart.padR}
                     y1={y}
                     y2={y}
-                    stroke="#e2e8f0"
+                    stroke="#ebe8e3"
                     strokeWidth={1}
                   />
                   <text
@@ -204,13 +211,13 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
 
             <path
               d={chart.areaPath}
-              fill={metricView === 'loss' ? 'rgba(37, 99, 235, 0.06)' : 'rgba(15, 23, 42, 0.05)'}
+              fill={metricView === 'loss' ? 'rgba(189, 81, 48, 0.09)' : 'rgba(15, 23, 42, 0.05)'}
             />
 
             <path
               d={chart.trainPath}
               fill="none"
-              stroke={metricView === 'loss' ? '#2563eb' : '#0f172a'}
+              stroke={metricView === 'loss' ? '#bd5130' : '#0f172a'}
               strokeWidth={2}
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -220,7 +227,7 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
               <path
                 d={chart.valPath}
                 fill="none"
-                stroke="#d97706"
+                stroke="#377674"
                 strokeWidth={1.75}
                 strokeDasharray="4 3"
                 strokeLinejoin="round"
@@ -235,7 +242,7 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
                   cx={chart.xScale(pt.step)}
                   cy={chart.yScale(pt.valLoss as number)}
                   r={2.5}
-                  fill="#d97706"
+                  fill="#377674"
                 />
               ))}
 
@@ -254,7 +261,7 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
                   cx={chart.xScale(activePoint.step)}
                   cy={chart.yScale(metricView === 'loss' ? activePoint.trainLoss : activePoint.gradNorm)}
                   r={4}
-                  fill={metricView === 'loss' ? '#2563eb' : '#0f172a'}
+                  fill={metricView === 'loss' ? '#bd5130' : '#0f172a'}
                   stroke="#ffffff"
                   strokeWidth={1.5}
                 />
@@ -276,4 +283,4 @@ export function LossChart({ history, maxSteps }: LossChartProps) {
       )}
     </div>
   );
-}
+});

@@ -34,6 +34,7 @@ jobs:
           npm install --no-audit --no-fund
           npx --no-install tsx --test src/ml/transformer.test.ts
           node scripts/core/check.mjs
+          npx --no-install tsc --noEmit --noImplicitAny false --strictNullChecks false
           npm run build
           rm -rf android/app/src/main/assets/web
           mkdir -p android/app/src/main/assets/web
@@ -116,35 +117,51 @@ jobs:
           node -e "const m=require('./src/ml/pretrained-meta.json'); if (require('fs').statSync('public'+m.weightsUrl).size !== m.parameterCount*4) process.exit(1)"
           cp "$apk" "$RUNNER_TEMP/studio.apk"
 
-      - name: Sign and verify release build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-unsigned
+          path: ${{ runner.temp }}/studio.apk
+          retention-days: 1
+
+  sign:
+    needs: build-apk
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-unsigned
+      - name: Align app and check package
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -f -P 16 4 studio.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/aapt" dump badging studio.apk > "$RUNNER_TEMP/badging"
+          grep "^package: name='ai.fold.studio'" "$RUNNER_TEMP/badging"
+
+      - name: Sign and verify with the pinned Studio release certificate
         env:
           KEYSTORE: ${{ secrets.STUDIO_KEYSTORE_BASE64 }}
           STORE_PASS: ${{ secrets.STUDIO_STORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.STUDIO_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.STUDIO_KEY_ALIAS }}
+          KEY_ALIAS: studio
+          EXPECTED: 37f9b872bbff134683a58238b964cbb8615e9e8448a2761bc3600d358a07b7c2
         run: |
           set -euo pipefail
           umask 077
-          key="$RUNNER_TEMP/studio.jks"
+          key="$RUNNER_TEMP/studio.p12"
           trap 'rm -f "$key"' EXIT
-          if [[ -n "$KEYSTORE$STORE_PASS$KEY_PASS$KEY_ALIAS" ]]; then
-            : "${KEYSTORE:?}" "${STORE_PASS:?}" "${KEY_ALIAS:?}"
-            export KEY_PASS="${KEY_PASS:-$STORE_PASS}"
-            printf '%s' "$KEYSTORE" | base64 -d > "$key"
-            note="Signed with the configured Fold Studio key."
-          else
-            export STORE_PASS="$(openssl rand -hex 24)"
-            export KEY_PASS="$STORE_PASS" KEY_ALIAS=studio
-            keytool -genkeypair -keystore "$key" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -keypass:env KEY_PASS -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Fold AI Studio"
-            note="Signed with a one-time key. Future versions signed with another key require uninstalling this build first. Export any local work before uninstalling."
-          fi
+          : "${KEYSTORE:?Missing Studio release keystore}" "${STORE_PASS:?Missing keystore password}"
+          printf '%s' "$KEYSTORE" | base64 -d > "$key"
+          unset KEYSTORE
           tools="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist-apk
           apk=dist-apk/Fold-AI-Studio-Offline.apk
-          "$tools/zipalign" -f -p 4 "$RUNNER_TEMP/studio.apk" "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$apk" "$RUNNER_TEMP/aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs "$apk"
-          "$tools/zipalign" -c -p 4 "$apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:STORE_PASS --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/certs"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $EXPECTED" "$RUNNER_TEMP/certs"
+          grep -Fx 'Number of signers: 1' "$RUNNER_TEMP/certs"
+          note="Signed with the Fold Studio release key (SHA-256 $EXPECTED)."
+          "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
           grep "^package: name='ai.fold.studio'" "$RUNNER_TEMP/badging"
           version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging")
@@ -169,7 +186,7 @@ jobs:
       signing: ${{ steps.sign.outputs.signing }}
 
   publish:
-    needs: build-apk
+    needs: sign
     if: github.ref == 'refs/heads/main' && (inputs.publish || startsWith(github.event.head_commit.message, '[release-apk] '))
     runs-on: ubuntu-latest
     permissions:
@@ -181,11 +198,26 @@ jobs:
       - name: Publish verified APK
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build-apk.outputs.version }}
-          SIGNING: ${{ needs.build-apk.outputs.signing }}
+          VERSION: ${{ needs.sign.outputs.version }}
+          SIGNING: ${{ needs.sign.outputs.signing }}
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
-          printf 'Studio workspace with Fold2 chat and the Fold logo. Designed for ARM64 Android phones. Fold Core 1M works immediately. On Android 9+ with a current WebView, tap Install Qwen Chat 1.5B to download the optional 1.12 GB model from GitHub. No Qwen weights are packaged in this APK.\n\nExport local work before uninstalling v1.2.0. Its one-time signing key cannot sign this update.\n\n%s\n\nSHA-256\n%s\n' "$SIGNING" "$(cat SHA256SUMS)" > notes.txt
-          gh release create "v$VERSION" Fold-AI-Studio-Offline.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fold AI Studio $VERSION" --notes-file notes.txt
+          apk="Fold-Studio-$VERSION.apk"
+          mv Fold-AI-Studio-Offline.apk "$apk"
+          sha256sum "$apk" > SHA256SUMS
+          cat > notes.txt <<'EOF'
+          **Fold AI Studio for Android** · ARM64
+
+          - Android Back and the on-screen arrow return to the previous screen. Back closes open panels first.
+          - Fold Core training and generation run in a background worker. Chat keeps your draft when you switch screens.
+          - Refreshed chat and training layouts, smoother transitions and reduced-motion support.
+          - Open Chat and tap Install Qwen Chat 1.5B for the optional 1.12 GB offline model on Android 9+ with a current WebView.
+
+          **Upgrading from v1.3.0 or earlier** — Export your work, uninstall the previous version and install this APK. The old builds used temporary keys. Uninstalling removes downloaded models and local data. From v1.4.0 onward, Studio uses a fixed signing certificate.
+          EOF
+          printf '\n%s\n' "$SIGNING" >> notes.txt
+          gh release create "v$VERSION" "$apk" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fold AI Studio $VERSION" --notes-file notes.txt --latest
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" -p "$apk" -D check
+          cmp "$apk" "check/$apk"
           gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json url,assets

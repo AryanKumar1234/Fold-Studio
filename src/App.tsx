@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
+  Activity, ArrowLeft, ArrowUpRight,
   Database,
   GitFork,
   Layers,
@@ -9,12 +9,12 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import { CORE_PRESET, support } from './ml/corePreset';
-import { answerLocal } from './ml/localChat';
+import { CORE_PRESET } from './ml/corePreset';
+import { StudioClient } from './ml/StudioClient';
 import { DATASET_PRESETS, splitTrainVal } from './ml/datasets';
 import { CharTokenizer } from './ml/tokenizer';
-import { FoldTransformer, createSeededRng, slugifyModelName } from './ml/transformer';
-import { generateModelBundle } from './ml/codegen';
+import { calculateParameterBreakdown, slugifyModelName } from './ml/transformer';
+import { useStudioNavigation, type NavTab } from './hooks/useStudioNavigation';
 import { PRETRAINED_META, fetchPretrainedWeights } from './ml/pretrained';
 import { TrainingView } from './components/TrainingView';
 import { ArchitectureView } from './components/ArchitectureView';
@@ -34,8 +34,6 @@ import type {
   TrainingStepMetric,
 } from './ml/types';
 
-type NavTab = 'training' | 'chat' | 'architecture' | 'dataset' | 'playground' | 'repository';
-
 const DEFAULT_PRESET = CORE_PRESET;
 const makeTokenizer = (text: string) => text === CORE_PRESET.text
   ? CharTokenizer.fromSerialized(PRETRAINED_META.tokenizer.chars)
@@ -54,8 +52,8 @@ function makeInitialModelConfig(vocabSize: number): ModelConfig {
 }
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Activity }> = [
-  { id: 'training', label: 'Training', icon: Activity },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
+  { id: 'training', label: 'Training', icon: Activity },
   { id: 'architecture', label: 'Architecture', icon: Layers },
   { id: 'dataset', label: 'Dataset', icon: Database },
   { id: 'playground', label: 'Playground', icon: Terminal },
@@ -63,8 +61,15 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Activity }> = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>('chat');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [chatMode, setChatMode] = useState<ChatEngineMode>('local');
+  const returnToLocal = useCallback(() => setChatMode('local'), []);
+  const {activeTab, navigate, back, mobileNavOpen, setMobileNavOpen} =
+    useStudioNavigation(chatMode === 'assistant', returnToLocal);
+  const drawer = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (mobileNavOpen && !drawer.current?.open) drawer.current?.showModal();
+    else if (!mobileNavOpen) drawer.current?.close();
+  }, [mobileNavOpen]);
 
   const [corpus, setCorpus] = useState<string>(() => {
     try {
@@ -94,16 +99,21 @@ export default function App() {
     presetId === CORE_PRESET.id && corpus === DEFAULT_PRESET.text &&
     tokenizer.vocabSize === PRETRAINED_META.modelConfig.vocabSize;
 
-  const [modelRef] = useState(() => ({ current: new FoldTransformer(modelConfig) }));
+  const client = useRef<StudioClient | null>(null);
+  const [session, setSession] = useState(() => ({
+    config:modelConfig, chars:tokenizer.chars, pretrained:initialUsePretrained,
+  }));
+  const parameterCount = useMemo(() => calculateParameterBreakdown(session.config).total, [session]);
   const [loadError, setLoadError] = useState(false);
-  const [loadId, setLoadId] = useState(0);
+  const [operationError, setOperationError] = useState('');
   const [checkedChat, setCheckedChat] = useState(initialUsePretrained);
-  const rngRef = useRef<() => number>(createSeededRng(2026));
-  const timerRef = useRef<number | null>(null);
-  const isTrainingRef = useRef(false);
-
-  const [isLoadingWeights, setIsLoadingWeights] = useState(initialUsePretrained);
+  const [isLoadingWeights, setIsLoadingWeights] = useState(true);
   const [isTraining, setIsTraining] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  const [sampling, setSampling] = useState(false);
+  const loop = useRef<{stop:boolean} | null>(null);
+  const latestConfig = useRef(trainingConfig);
+  latestConfig.current = trainingConfig;
   const [step, setStep] = useState(() => (initialUsePretrained ? PRETRAINED_META.step : 0));
   const [tokensSeen, setTokensSeen] = useState(() => (initialUsePretrained ? PRETRAINED_META.tokensSeen : 0));
   const [lastTrainLoss, setLastTrainLoss] = useState<number | null>(() =>
@@ -116,7 +126,7 @@ export default function App() {
     initialUsePretrained ? PRETRAINED_META.history : [],
   );
   const [liveSample, setLiveSample] = useState(() => (initialUsePretrained ? PRETRAINED_META.sample : ''));
-  const [weightStats, setWeightStats] = useState(() => modelRef.current.exportWeightStats());
+  const [weightStats, setWeightStats] = useState({min:0,max:0,std:0,meanAbs:0,histogram:[] as number[]});
 
   const [prompt, setPrompt] = useState(DEFAULT_PRESET.samplePrompt);
   const [temperature, setTemperature] = useState(0.75);
@@ -127,8 +137,6 @@ export default function App() {
 
   const [ghConnected, setGhConnected] = useState(false);
   const [ghLogin, setGhLogin] = useState<string | null>(null);
-  const [bundleVersion, setBundleVersion] = useState(0);
-  const [chatMode, setChatMode] = useState<ChatEngineMode>('local');
   const localScreen = activeTab === 'chat' && chatMode === 'local';
   const [assistantSpecialty, setAssistantSpecialty] = useState<AssistantSpecialty>('android');
   const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
@@ -147,270 +155,164 @@ export default function App() {
     }
   }, [corpus]);
 
-  // Stream-load binary pre-trained Fold Core 1M weights into memory
   useEffect(() => {
-    if (!initialUsePretrained) return;
-    const m = modelRef.current;
+    const engine = new StudioClient();
+    client.current = engine;
     setLoadError(false);
-    let cancelled = false;
+    setOperationError('');
     setIsLoadingWeights(true);
-    fetchPretrainedWeights(PRETRAINED_META.weightsUrl)
-      .then((weights) => {
-        if (cancelled || modelRef.current !== m) return;
-        if (weights.length !== m.parameterCount || !weights.every(Number.isFinite)) {
-          throw new Error('Invalid checkpoint');
-        }
-        m.loadWeightsBinary(weights);
-        m.step = PRETRAINED_META.step;
-        m.tokensSeen = PRETRAINED_META.tokensSeen;
-        m.lastTrainLoss = PRETRAINED_META.lastTrainLoss;
-        m.lastValLoss = PRETRAINED_META.lastValLoss;
-        setCheckedChat(true);
-        setStep(m.step);
-        setTokensSeen(m.tokensSeen);
-        setLastTrainLoss(m.lastTrainLoss);
-        setLastValLoss(m.lastValLoss);
-        setHistory(PRETRAINED_META.history);
-        setLiveSample(PRETRAINED_META.sample);
-        setWeightStats(m.exportWeightStats());
-        setAttention(m.inspectAttention(prompt, tokenizer));
-        setBundleVersion((v) => v + 1);
-      })
-      .catch(() => {
-        if (!cancelled && m === modelRef.current) setLoadError(true);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoadingWeights(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadId, initialUsePretrained]);
-
-  // Keep modelConfig.vocabSize synced when corpus changes
-  useEffect(() => {
-    setModelConfig((prev) =>
-      prev.vocabSize === tokenizer.vocabSize ? prev : { ...prev, vocabSize: tokenizer.vocabSize },
-    );
-  }, [tokenizer.vocabSize]);
-
-  const stopLoop = useCallback(() => {
-    isTrainingRef.current = false;
     setIsTraining(false);
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }, []);
-
-  const syncModelSnapshot = useCallback(
-    (forceSample = false) => {
-      const m = modelRef.current;
-      setStep(m.step);
-      setTokensSeen(m.tokensSeen);
-      setLastTrainLoss(m.lastTrainLoss);
-      setLastValLoss(m.lastValLoss);
-      setWeightStats(m.exportWeightStats());
-      if (forceSample || (m.step > 0 && m.step % trainingConfig.sampleInterval === 0)) {
-        const res = m.generate(prompt, tokenizer, { maxNewTokens: 56, temperature: 0.7, topK: 6, seed: 42 + m.step });
-        setLiveSample(res.fullText);
+    setPausing(false);
+    setIsLocalGenerating(false);
+    setSampling(false);
+    setAttention(null);
+    setGeneration(null);
+    const base = session.pretrained ? PRETRAINED_META : null;
+    setStep(base?.step ?? 0);
+    setTokensSeen(base?.tokensSeen ?? 0);
+    setLastTrainLoss(base?.lastTrainLoss ?? null);
+    setLastValLoss(base?.lastValLoss ?? null);
+    setHistory(base?.history ?? []);
+    setLiveSample(base?.sample ?? '');
+    setCheckedChat(!!base);
+    async function start() {
+      try {
+        const weights = base ? await fetchPretrainedWeights(base.weightsUrl) : undefined;
+        if (client.current !== engine) return;
+        const stats = await engine.run('init', {config:session.config, chars:session.chars, weights},
+          weights ? [weights.buffer as ArrayBuffer] : []);
+        if (client.current !== engine) return;
+        setWeightStats(stats);
+        setIsLoadingWeights(false);
+      } catch {
+        if (client.current === engine) setLoadError(true);
       }
-    },
-    [prompt, tokenizer, trainingConfig.sampleInterval],
-  );
-
-  const runSingleStep = useCallback(
-    (forceSample = false) => {
-      setCheckedChat(false);
-      const m = modelRef.current;
-      if (m.config.vocabSize !== tokenizer.vocabSize) {
-        const rebuiltCfg = { ...modelConfig, vocabSize: tokenizer.vocabSize };
-        modelRef.current = new FoldTransformer(rebuiltCfg);
-        rngRef.current = createSeededRng(rebuiltCfg.seed);
-      }
-      const activeModel = modelRef.current;
-      const t0 = performance.now();
-      const res = activeModel.trainStep(trainIds, trainingConfig, rngRef.current);
-      const ms = performance.now() - t0;
-
-      let valLoss: number | null = null;
-      if (activeModel.step === 1 || activeModel.step % trainingConfig.evalInterval === 0) {
-        valLoss = activeModel.evaluateLoss(valIds, 4, 777);
-        activeModel.lastValLoss = valLoss;
-      }
-
-      const metric: TrainingStepMetric = {
-        step: activeModel.step,
-        trainLoss: res.loss,
-        valLoss,
-        gradNorm: res.gradNorm,
-        learningRate: res.lr,
-        tokensSeen: activeModel.tokensSeen,
-        msPerStep: ms,
-      };
-      setHistory((prev) => [...prev, metric]);
-      syncModelSnapshot(forceSample);
-      return metric;
-    },
-    [modelConfig, syncModelSnapshot, tokenizer.vocabSize, trainIds, trainingConfig, valIds],
-  );
-
-  const rebuildModel = useCallback(
-    (overrideCfg?: ModelConfig) => {
-      stopLoop();
-      setCheckedChat(false);
-      setLocalChatMessages([]);
-      const nextCfg: ModelConfig = {
-        ...(overrideCfg ?? modelConfig),
-        vocabSize: tokenizer.vocabSize,
-      };
-      setModelConfig(nextCfg);
-      modelRef.current = new FoldTransformer(nextCfg);
-      rngRef.current = createSeededRng(nextCfg.seed);
-      setStep(0);
-      setTokensSeen(0);
-      setLastTrainLoss(null);
-      setLastValLoss(null);
-      setHistory([]);
-      setLiveSample('');
-      setGeneration(null);
-      setAttention(modelRef.current.inspectAttention(prompt, tokenizer));
-      setWeightStats(modelRef.current.exportWeightStats());
-      setBundleVersion((v) => v + 1);
-    },
-    [modelConfig, prompt, stopLoop, tokenizer],
-  );
-
-  // Initialize initial attention view once when not waiting for pre-trained binary weights
-  useEffect(() => {
-    if (!initialUsePretrained) {
-      setAttention(modelRef.current.inspectAttention(prompt, tokenizer));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Chunked non-blocking training loop
-  const runTick = useCallback((target = trainingConfig.maxSteps) => {
-    if (!isTrainingRef.current) return;
-    if (modelRef.current.step >= target) {
-      stopLoop();
-      setBundleVersion((v) => v + 1);
-      return;
-    }
-    runSingleStep(false);
-    timerRef.current = window.setTimeout(() => runTick(target), 16);
-  }, [runSingleStep, stopLoop, trainingConfig.maxSteps]);
-
-  const handleToggleTrain = useCallback(() => {
-    if (isTrainingRef.current) {
-      stopLoop();
-      setBundleVersion((v) => v + 1);
-      return;
-    }
-    const target = modelRef.current.step >= trainingConfig.maxSteps
-      ? modelRef.current.step + 100 : trainingConfig.maxSteps;
-    if (target !== trainingConfig.maxSteps) setTrainingConfig(cfg => ({ ...cfg, maxSteps: target }));
-    isTrainingRef.current = true;
-    setIsTraining(true);
-    timerRef.current = window.setTimeout(() => runTick(target), 16);
-  }, [rebuildModel, runTick, stopLoop, trainingConfig.maxSteps]);
-
-  useEffect(() => {
+    void start();
     return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      client.current = null;
+      loop.current = null;
+      engine.close();
     };
-  }, []);
+  }, [session]);
 
-  const handleRunBurst = () => handleQuickTrain(20);
+  function pause() {
+    if (loop.current) {
+      loop.current.stop = true;
+      setPausing(true);
+    }
+  }
 
-  const handleSelectPreset = (id: string) => {
-    const preset = [CORE_PRESET, ...DATASET_PRESETS].find((p) => p.id === id);
+  async function handleQuickTrain(count:number) {
+    const engine = client.current;
+    if (!engine || loop.current || isLoadingWeights || count < 1) return;
+    const run = {stop:false};
+    loop.current = run;
+    const target = Math.max(step + count, trainingConfig.maxSteps);
+    if (target !== trainingConfig.maxSteps) setTrainingConfig(cfg => ({...cfg, maxSteps:target}));
+    setIsTraining(true);
+    setOperationError('');
+    try {
+      // Submit one step at a time. Pause commits the current step and leaves
+      // the worker alive, so resuming keeps optimizer state and the RNG.
+      for (let i = 0; i < count && !run.stop; i++) {
+        const {metric, stats, sample} = await engine.run('train', {
+          corpus:i === 0 ? corpus : undefined, prompt, final:i === count-1,
+          cfg:{...latestConfig.current, maxSteps:target},
+        });
+        if (loop.current !== run) return;
+        setCheckedChat(false);
+        setStep(metric.step);
+        setTokensSeen(metric.tokensSeen);
+        setLastTrainLoss(metric.trainLoss);
+        if (metric.valLoss !== null) setLastValLoss(metric.valLoss);
+        setHistory(prev => [...prev, metric]);
+        if (sample !== null) setLiveSample(sample);
+        if (stats) setWeightStats(stats);
+      }
+      if (run.stop) {
+        const stats = await engine.run('stats', null);
+        if (loop.current === run) setWeightStats(stats);
+      }
+    } catch (error) {
+      if (loop.current === run) setOperationError((error as Error).message);
+    } finally {
+      if (loop.current === run) {
+        loop.current = null;
+        setIsTraining(false);
+        setPausing(false);
+      }
+    }
+  }
+
+  function handleToggleTrain() {
+    if (loop.current) pause();
+    else void handleQuickTrain(step >= trainingConfig.maxSteps ? 100 : trainingConfig.maxSteps - step);
+  }
+
+  function rebuildModel(nextTok = tokenizer, pretrained = false) {
+    const config = pretrained ? makeInitialModelConfig(nextTok.vocabSize)
+      : {...modelConfig, vocabSize:nextTok.vocabSize};
+    if (pretrained) setTrainingConfig(DEFAULT_TRAINING_CONFIG);
+    setModelConfig(config);
+    setIsLoadingWeights(true);
+    setLocalChatMessages([]);
+    setSession({config, chars:nextTok.chars, pretrained});
+  }
+
+  function handleSelectPreset(id:string) {
+    const preset = [CORE_PRESET, ...DATASET_PRESETS].find(p => p.id === id);
     if (!preset) return;
-    stopLoop();
-    setPresetId(preset.id);
+    setPresetId(id);
     setCorpus(preset.text);
     setPrompt(preset.samplePrompt);
-    setCheckedChat(false);
-    setLocalChatMessages([]);
-    const nextTok = makeTokenizer(preset.text);
-    if (preset.id === CORE_PRESET.id) {
-      const cfg = makeInitialModelConfig(nextTok.vocabSize);
-      modelRef.current = new FoldTransformer(cfg);
-      setModelConfig(cfg);
-      setTrainingConfig(DEFAULT_TRAINING_CONFIG);
-      setGeneration(null);
-      setIsLoadingWeights(true);
-      setLoadId(i => i + 1);
-      return;
-    }
-    const nextCfg = { ...modelConfig, vocabSize: nextTok.vocabSize };
-    setModelConfig(nextCfg);
-    modelRef.current = new FoldTransformer(nextCfg);
-    rngRef.current = createSeededRng(nextCfg.seed);
-    setStep(0);
-    setTokensSeen(0);
-    setLastTrainLoss(null);
-    setLastValLoss(null);
-    setHistory([]);
-    setLiveSample('');
-    setGeneration(null);
-    setAttention(modelRef.current.inspectAttention(preset.samplePrompt, nextTok));
-    setWeightStats(modelRef.current.exportWeightStats());
-    setBundleVersion((v) => v + 1);
-  };
+    rebuildModel(makeTokenizer(preset.text), id === CORE_PRESET.id);
+  }
 
-  const handleChangeCorpus = (nextText: string) => {
-    stopLoop();
+  function handleChangeCorpus(text:string) {
+    pause();
     setPresetId('custom');
-    setCorpus(nextText);
+    setCorpus(text);
     setCheckedChat(false);
-    const nextTok = makeTokenizer(nextText);
-    if (nextTok.vocabSize !== tokenizer.vocabSize || nextTok.chars.some((w,i) => w !== tokenizer.chars[i])) {
-      const nextCfg = { ...modelConfig, vocabSize: nextTok.vocabSize };
-      setModelConfig(nextCfg);
-      modelRef.current = new FoldTransformer(nextCfg);
-      setStep(0);
-      setTokensSeen(0);
-      setLastTrainLoss(null);
-      setLastValLoss(null);
-      setHistory([]);
-      setWeightStats(modelRef.current.exportWeightStats());
+    const next = makeTokenizer(text);
+    if (next.vocabSize !== tokenizer.vocabSize || next.chars.some((c,i) => c !== tokenizer.chars[i])) {
+      rebuildModel(next);
     }
-  };
+  }
 
-  const handleGenerate = () => {
-    const res = modelRef.current.generate(prompt, tokenizer, {
-      maxNewTokens,
-      temperature,
-      topK,
-      seed: Date.now(),
-      stopToken: tokenizer.useWords ? "\n" : undefined,
-    });
-    setGeneration(res);
-    setAttention(modelRef.current.inspectAttention(prompt, tokenizer));
-  };
+  async function handleGenerate() {
+    const engine = client.current;
+    if (!engine || sampling || isLoadingWeights) return;
+    setSampling(true);
+    setOperationError('');
+    try {
+      const result = await engine.run('generate',{prompt,maxNewTokens,temperature,topK});
+      if (client.current !== engine) return;
+      setGeneration(result.generation);
+      setAttention(result.attention);
+    } catch (error) {
+      if (client.current === engine) setOperationError((error as Error).message);
+    } finally {
+      if (client.current === engine) setSampling(false);
+    }
+  }
 
-  const handleRefreshAttention = (text: string) => {
-    setAttention(modelRef.current.inspectAttention(text, tokenizer));
-  };
+  const handleRefreshAttention = useCallback(async (text:string) => {
+    const engine = client.current;
+    if (!engine) return;
+    try {
+      const snapshot = await engine.run('inspect', text);
+      if (client.current === engine) setAttention(snapshot);
+    } catch (error) {
+      if (client.current === engine) setOperationError((error as Error).message);
+    }
+  }, []);
 
-  const handleQuickTrain = (count: number) => {
-    if (isTrainingRef.current) return;
-    isTrainingRef.current = true;
-    setIsTraining(true);
-    let remaining = count;
-    const advance = () => {
-      if (!isTrainingRef.current) return;
-      runSingleStep(--remaining === 0);
-      if (remaining > 0) timerRef.current = window.setTimeout(advance, 16);
-      else {
-        stopLoop();
-        setBundleVersion(v => v + 1);
-      }
-    };
-    timerRef.current = window.setTimeout(advance, 16);
-  };
+  useEffect(() => {
+    if (activeTab === 'playground' && !attention && !sampling && !isLoadingWeights) {
+      void handleRefreshAttention(prompt);
+    }
+  }, [activeTab, attention, sampling, isLoadingWeights, handleRefreshAttention, prompt]);
 
   const handleSendChatMessage = async (text: string) => {
     const userMsg: ChatMessage = {
@@ -422,9 +324,8 @@ export default function App() {
 
     if (chatMode === 'local') {
       if (isLocalGenerating || isLoadingWeights || loadError) return;
-      const current = modelRef.current;
-      const isQaDataset = presetId === 'fold-logic' || corpus.includes('Q: ');
-      const formattedPrompt = isQaDataset ? `Q: ${text}\nA: ` : text;
+      const engine = client.current;
+      if (!engine) return;
       const replyId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       setLocalChatMessages((prev) => [
         ...prev,
@@ -433,45 +334,20 @@ export default function App() {
       ]);
       setIsLocalGenerating(true);
 
-      window.setTimeout(() => {
-        try {
-          if (current !== modelRef.current) return;
-          let source: string | undefined;
-          let cleanedReply: string;
-          if (checkedChat && presetId === CORE_PRESET.id) {
-            const result = answerLocal(current, tokenizer, text, chatTemperature, support);
-            source = result.source;
-            cleanedReply = result.content;
-          } else {
-            const res = current.generate(formattedPrompt, tokenizer, {
-              maxNewTokens: 64, temperature: chatTemperature, topK: 3, seed: 42,
-              stopToken: tokenizer.useWords ? '\n' : undefined,
-            });
-            const reply = isQaDataset ? res.completion.split(/\n\s*\n|\nQ:/)[0] : res.completion;
-            cleanedReply = reply.trim() || '(empty response — try training a few more steps)';
-          }
-          setLocalChatMessages((prev) =>
-            prev.map((m) =>
-              m.id === replyId
-                ? {
-                    ...m,
-                    content: cleanedReply,
-                    source,
-                    streaming: false,
-                    step: modelRef.current.step,
-                    temperature: chatTemperature,
-                  }
-                : m,
-            ),
-          );
-        } catch {
-          setLocalChatMessages(prev => prev.map(m => m.id !== replyId ? m : {
-            ...m, error: true, streaming: false, content: 'Local generation failed. Reload Fold Chat from Dataset.',
-          }));
-        } finally {
-          setIsLocalGenerating(false);
-        }
-      }, 20);
+      try {
+        const result = await engine.run('chat', { text, temperature:chatTemperature,
+          qa:presetId === 'fold-logic' || corpus.includes('Q: '),
+          useLessons:checkedChat && presetId === CORE_PRESET.id });
+        if (engine !== client.current) return;
+        setLocalChatMessages(prev => prev.map(m => m.id === replyId
+          ? {...m, ...result, streaming:false, temperature:chatTemperature} : m));
+      } catch {
+        if (engine === client.current) setLocalChatMessages(prev => prev.map(m => m.id !== replyId ? m : {
+          ...m, error:true, streaming:false, content:'Local generation failed. Reload Fold Chat from Dataset.',
+        }));
+      } finally {
+        if (engine === client.current) setIsLocalGenerating(false);
+      }
       return;
     }
 
@@ -576,35 +452,23 @@ export default function App() {
     });
   }, []);
 
-  const generatedFiles = useMemo(() => {
-    if (activeTab !== 'repository') return [];
-    const m = modelRef.current;
-    const isLarge = m.parameterCount > 200_000;
-    const ckpt = isLarge
-      ? {
-          format: 'fold-ai-checkpoint-v1' as const,
-          createdAt: new Date().toISOString(),
-          modelConfig: { ...m.config },
-          trainingConfig: { ...trainingConfig },
-          tokenizer: tokenizer.toJSON(),
-          step: m.step,
-          tokensSeen: m.tokensSeen,
-          lastTrainLoss: m.lastTrainLoss,
-          lastValLoss: m.lastValLoss,
-          weights: {},
-        }
-      : m.exportCheckpoint(trainingConfig, tokenizer);
-    const binaryInfo = isLarge
-      ? { url: PRETRAINED_META.weightsUrl, bytes: m.parameterCount * 4 }
-      : undefined;
-    const modelFiles = generateModelBundle(targetFolder, m.config, trainingConfig, tokenizer, ckpt, binaryInfo);
-    const merged = [...modelFiles];
-    for (const bf of savedBuildFiles) {
-      if (!merged.some((f) => f.path === bf.path)) merged.push(bf);
-    }
-    return merged;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, bundleVersion, targetFolder, trainingConfig, tokenizer, savedBuildFiles]);
+  const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
+  useEffect(() => {
+    const engine = client.current;
+    setGeneratedFiles([]);
+    if (!engine || activeTab !== 'repository' || isLoadingWeights || isTraining) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const files = await engine.run('bundle', {folder:targetFolder, cfg:trainingConfig});
+        if (cancelled) return;
+        setGeneratedFiles([...files, ...savedBuildFiles.filter(f => !files.some(file => file.path === f.path))]);
+      } catch (error) {
+        if (!cancelled) setOperationError((error as Error).message);
+      }
+    }, 120);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [activeTab, isLoadingWeights, isTraining, session, targetFolder, trainingConfig, savedBuildFiles]);
 
   const activePreset = [CORE_PRESET, ...DATASET_PRESETS].find((p) => p.id === presetId);
   const activeDatasetLabel = activePreset ? activePreset.name : 'Custom Corpus';
@@ -615,153 +479,69 @@ export default function App() {
     setGhLogin(login);
   }, []);
 
-  if (isLoadingWeights || loadError) {
-    return <main className="p-8 max-w-md mx-auto" role="status">
-      <h1 className="text-xl font-semibold">Fold Core 1M</h1>
-      {loadError ? <>
-        <p className="my-4">The offline weights could not be verified. Check your installation and try again.</p>
-        <button type="button" className="rounded bg-blue-700 text-white px-4 py-2"
-          onClick={() => setLoadId(i => i + 1)}>Retry</button>
-      </> : <p className="my-4">Loading the offline model…</p>}
-    </main>;
-  }
+  const navigation = <>
+    <div className="studio-brand"><img src="/icon.svg" width="34" height="34" alt=""/> Fold Studio
+      <button aria-label="Close navigation" className="md:hidden" onClick={() => setMobileNavOpen(false)}><X size={20}/></button>
+    </div>
+    <nav aria-label="Workspace sections">
+      {NAV_ITEMS.map(({id,label,icon:Icon}) => <button key={id}
+          aria-current={activeTab === id ? 'page' : undefined} onClick={() => navigate(id)}>
+        <Icon size={19}/>{label}
+        {id === 'training' && isTraining && <span className="running" />}
+      </button>)}
+    </nav>
+    <footer>
+      <strong>{session.config.name}</strong>
+      <span>{parameterCount.toLocaleString()} parameters · Step {step}</span>
+      <span>{ghConnected && ghLogin ? 'GitHub · '+ghLogin : 'Fold AI Studio · 1.4.0'}</span>
+    </footer>
+  </>;
+
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:flex-col w-60 shrink-0 border-r border-slate-200 bg-slate-50/70">
-        <div className="h-14 px-5 border-b border-slate-200 flex items-center">
-          <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            Fold AI Studio
-          </span>
-        </div>
-
-        <nav className="flex-1 p-3 space-y-1" aria-label="Workspace sections">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 border border-transparent'
-                }`}
-              >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-700' : 'text-slate-400'}`} aria-hidden="true" />
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-slate-200 space-y-1.5 text-xs">
-          <p className="font-medium text-slate-800 truncate">{modelConfig.name}</p>
-          <p className="font-mono tabular-nums text-slate-500">
-            {modelRef.current.parameterCount.toLocaleString()} params · step {step}
-          </p>
-          <p className="text-slate-500 truncate">
-            {ghConnected && ghLogin ? `GitHub: ${ghLogin}` : 'GitHub not connected'}
-          </p>
-        </div>
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div className="fixed inset-0 bg-slate-900/30" onClick={() => setMobileNavOpen(false)} />
-          <aside className="relative w-64 max-w-[80vw] bg-white border-r border-slate-200 flex flex-col">
-            <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-base font-bold tracking-tight text-slate-900">Fold AI Studio</span>
-              <button
-                type="button"
-                aria-label="Close navigation"
-                onClick={() => setMobileNavOpen(false)}
-                className="p-1.5 text-slate-600 hover:text-slate-900"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <nav className="p-3 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileNavOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md ${
-                      active ? 'bg-slate-100 text-slate-900' : 'text-slate-600'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </nav>
-          </aside>
-        </div>
-      )}
-
-      {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {!localScreen && <header className="h-14 px-4 md:px-8 border-b border-slate-200 bg-white flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              aria-label="Open navigation"
-              onClick={() => setMobileNavOpen(true)}
-              className="md:hidden p-1.5 text-slate-600 hover:text-slate-900 rounded-md"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-500 whitespace-nowrap shrink-0 hidden sm:inline">Fold AI Studio</span>
-              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">/</span>
-              <span className="font-semibold text-slate-900 truncate">{activeTabLabel}</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton />
-            <button
-              type="button"
-              onClick={() => setActiveTab(activeTab === 'repository' ? 'training' : 'repository')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {activeTab === 'repository' ? 'Back to Training' : 'Export Model'}
-            </button>
-          </div>
+    <div className="studio">
+      <aside className="studio-nav studio-side">{navigation}</aside>
+      <dialog className="studio-nav studio-drawer" ref={drawer} aria-label="Navigation"
+        onClose={() => setMobileNavOpen(false)}
+        onClick={e => { if (e.clientX > e.currentTarget.getBoundingClientRect().right) setMobileNavOpen(false); }}>
+        {navigation}
+      </dialog>
+      <div className="studio-column">
+        {!localScreen && <header className="studio-bar">
+          <button aria-label="Back" onClick={back}><ArrowLeft size={22}/></button>
+          <strong>{activeTabLabel}</strong>
+          <PWAInstallButton />
+          {activeTab !== 'repository' && <button aria-label="Export Model" className="studio-export"
+            onClick={() => { pause(); navigate('repository'); }}>Export <ArrowUpRight size={16}/></button>}
+          <button aria-label="Open navigation" className="md:hidden" onClick={() => setMobileNavOpen(true)}><Menu size={21}/></button>
         </header>}
-
-        <main className={localScreen ? 'flex-1 min-w-0 w-full' : 'flex-1 p-4 md:p-8 max-w-[1240px] w-full mx-auto'}>
-          <div hidden={!localScreen}>
+        {operationError && <div role="alert" className="studio-notice">{operationError}
+          <button onClick={()=>setOperationError('')} aria-label="Dismiss"><X size={16}/></button></div>}
+        {loadError && <div role="alert" className="studio-notice">Couldn’t load the offline model.
+          <button onClick={() => setSession({...session})}>Retry</button></div>}
+        <main className="studio-content">
+          <div hidden={!localScreen} className="chat-page">
             <FoldChat
               menu={() => setMobileNavOpen(true)}
               assistant={() => setChatMode('assistant')}
-              coreName={modelRef.current.config.name}
+              coreName={session.config.name}
               checked={checkedChat}
               temperature={chatTemperature}
               setTemperature={setChatTemperature}
               coreMessages={localChatMessages}
-              coreBusy={isLocalGenerating}
+              active={localScreen}
+              training={isTraining}
+              coreBusy={isLocalGenerating || isLoadingWeights}
               coreSend={text => { void handleSendChatMessage(text); }}
               clearCore={() => setLocalChatMessages([])}
-              showTraining={() => setActiveTab('training')}
+              showTraining={() => navigate('training')}
             />
           </div>
+          {!localScreen && <div key={activeTab} className="studio-page">
           {activeTab === 'training' && (
             <TrainingView
-              modelConfig={modelConfig}
+              modelConfig={session.config}
               trainingConfig={trainingConfig}
-              parameterCount={modelRef.current.parameterCount}
+              parameterCount={parameterCount}
               isTraining={isTraining}
               step={step}
               tokensSeen={tokensSeen}
@@ -772,18 +552,16 @@ export default function App() {
               weightStats={weightStats}
               datasetName={activeDatasetLabel}
               onToggleTrain={handleToggleTrain}
-              onStepOnce={() => {
-                runSingleStep(true);
-                setBundleVersion((v) => v + 1);
-              }}
-              onRunBurst={handleRunBurst}
+              pausing={pausing}
+              onStepOnce={() => void handleQuickTrain(1)}
+              onRunBurst={() => void handleQuickTrain(20)}
               onResetModel={() => rebuildModel()}
               onChangeTrainingConfig={(patch) => setTrainingConfig((prev) => ({ ...prev, ...patch }))}
               onOpenPlayground={() => {
                 if (!generation) handleGenerate();
-                setActiveTab('playground');
+                navigate('playground');
               }}
-              onOpenRepo={() => setActiveTab('repository')}
+              onOpenRepo={() => { pause(); navigate('repository'); }}
               isLoadingWeights={isLoadingWeights}
             />
           )}
@@ -821,7 +599,7 @@ export default function App() {
               onQuickTrain={handleQuickTrain}
               onAddBuildFile={handleAddBuildFile}
               savedBuildCount={savedBuildFiles.length}
-              onOpenRepo={() => setActiveTab('repository')}
+              onOpenRepo={() => { pause(); navigate('repository'); }}
               isTraining={isTraining}
               isResponding={chatMode === 'assistant' ? isAssistantStreaming : isLocalGenerating}
             />
@@ -837,7 +615,7 @@ export default function App() {
               onChangeTrainingConfig={(patch) => setTrainingConfig((prev) => ({ ...prev, ...patch }))}
               onRebuildModel={() => {
                 rebuildModel();
-                setActiveTab('training');
+                navigate('training');
               }}
             />
           )}
@@ -867,22 +645,25 @@ export default function App() {
               generation={generation}
               attention={attention}
               step={step}
+              sampling={sampling || isLoadingWeights}
               onGenerate={handleGenerate}
               onRefreshAttention={handleRefreshAttention}
             />
           )}
 
-          {activeTab === 'repository' && (
+          {activeTab === 'repository' && (isTraining ? <button className="studio-action" onClick={pause}>
+            {pausing ? 'Finishing step…' : 'Pause training to prepare export'}</button> :
             <RepositoryView
               targetFolder={targetFolder}
               onChangeTargetFolder={setTargetFolder}
               generatedFiles={generatedFiles}
               modelName={modelConfig.name}
-              parameterCount={modelRef.current.parameterCount}
+              parameterCount={parameterCount}
               step={step}
               onAuthChanged={handleAuthChanged}
             />
           )}
+          </div>}
         </main>
       </div>
     </div>

@@ -45,8 +45,95 @@ body {
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Studio uses one scroll container per screen. The toolbar stays within the
+   WebView's usable area when Android opens the keyboard. */
+:root {
+  --ink:#302c29; --paper:#faf9f6; --line:#e6e2db; --accent:#ad4429;
+  --soft:#736e67; --ease:cubic-bezier(.2,.74,.24,1);
+  --color-slate-900:#302c29; --color-slate-800:#403a34;
+  --color-slate-700:#524942; --color-slate-600:#625c56; --color-slate-500:#736d67;
+  --color-slate-400:#8a8279; --color-slate-300:#d4cfc7; --color-slate-200:#e6e2db;
+  --color-slate-100:#f2efea; --color-slate-50:#faf9f6;
+  --color-blue-700:#ad4429; --color-blue-800:#8a321e; --color-blue-600:#bd5231;
+  --color-blue-100:#f8e4d8; --color-blue-50:#fff1e8;
+}
+body {background:var(--paper);font-family:system-ui,sans-serif}
+.studio {display:flex;height:100vh;height:100dvh;color:var(--ink);overflow:hidden;-webkit-tap-highlight-color:transparent}
+.studio button {cursor:pointer;touch-action:manipulation;transition:transform .16s var(--ease),background-color .16s,opacity .16s}
+.studio button:disabled {cursor:default;opacity:.55}
+.studio button:active:not(:disabled) {transform:scale(.965)}
+.studio :focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.studio-column,.studio-content {min-width:0;min-height:0;display:flex;flex:1;flex-direction:column}
+.studio-content {overflow:hidden}
+.studio-page {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;animation:rise .22s var(--ease)}
+.studio-page>div {width:min(1180px,100%);padding:clamp(16px,3.5vw,36px);margin:auto}
+.studio-page :is(.grid,.flex)>* {min-width:0}
+.studio-page :is(h1,h2,pre,p) {overflow-wrap:anywhere}
+.studio-page h1,.studio-confirm h2 {font:normal clamp(26px,5vw,33px)/1.15 Georgia,serif;letter-spacing:-.04em}
+.studio-page .rounded-lg {border-radius:18px}
+.studio-page button,.studio-page input:not([type=range]),.studio-page select {min-height:36px;border-radius:10px}
+.studio-page input,.studio-page textarea,.studio-page select {max-width:100%}
+.studio-page input[type=range] {height:26px;accent-color:var(--accent)}
+.studio-nav {background:#f3f1ed;width:min(300px,86vw);border:0;color:var(--ink);padding:12px;overflow-y:auto;flex-direction:column}
+.studio-nav.studio-side {display:none;width:245px;border-right:1px solid var(--line)}
+.studio-drawer[open] {display:flex;inset:0 auto 0 0;margin:0;height:100%;max-height:100%;border-radius:0 24px 24px 0;animation:slide-in .23s var(--ease)}
+.studio dialog::backdrop {background:#21191050;animation:veil .18s ease}
+.studio-brand,.studio-nav nav button,.studio-bar,.studio-bar button,.studio-notice,.studio-action {display:flex;align-items:center;gap:11px}
+.studio-brand {font-size:19px;font-weight:620;letter-spacing:-.6px;padding:5px 6px 20px}
+.studio-brand button {margin-left:auto;padding:11px}
+.studio-nav nav button {width:100%;height:49px;border-radius:14px;padding-inline:16px;margin-bottom:4px;color:#514b44;font-size:15px}
+.studio-nav nav button:first-child {margin-bottom:18px}
+.studio-nav nav button[aria-current] {background:#fff;color:var(--accent);font-weight:600;box-shadow:0 1px 3px #33210a0a}
+.studio-nav footer {margin-top:auto;padding:22px 14px 10px;display:grid;gap:6px;font-size:12px;color:var(--soft)}
+.studio-nav footer strong {font-size:15px;color:var(--ink)}
+.studio-bar,.studio-notice {padding:7px 10px;border-bottom:1px solid var(--line);flex:none;gap:4px}
+.studio-bar strong {flex:1;font-size:17px;font-weight:600;letter-spacing:-.45px}
+.studio-bar button,.studio-action {justify-content:center;border-radius:14px;height:44px;min-width:44px}
+.studio-bar .studio-export,.studio-action {border:1px solid var(--line);background:white;font-size:13px;font-weight:550;gap:4px;padding:0 12px;height:36px}
+.studio-notice {justify-content:space-between;background:#fbeee6;color:#903d25;font-size:14px;padding-inline:18px}
+.studio-notice button {padding:8px}
+.train-heading,.train-progress,.train-reset,.train-reset button,.train-controls button,.studio-confirm footer {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.train-heading span {display:flex;align-items:center;gap:6px;background:#e6f0e9;color:#336550;padding:5px 10px;border-radius:16px;font-size:12px}
+.running {width:7px;height:7px;border-radius:50%;background:#418264;animation:veil .8s alternate infinite}
+.train-overview>p,.train-progress,.train-reset {font-size:13px;color:var(--soft)}
+.train-overview>p {margin-top:6px}
+.train-progress {margin:22px 0 8px;font-variant-numeric:tabular-nums}
+.train-progress strong {font-weight:600;color:var(--ink)}
+.train-track {height:6px;background:var(--line);border-radius:5px;overflow:hidden}
+.train-track div {height:100%;transform-origin:left;background:linear-gradient(90deg,#a84229,#de8056);transition:transform .25s var(--ease)}
+.train-controls,.train-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:18px}
+.train-controls button,.train-reset button {height:44px;border:1px solid var(--line);background:white;justify-content:center;font-size:14px;font-weight:550;border-radius:15px}
+.train-controls .primary {grid-column:1/-1;background:var(--accent);color:#fff;height:48px;border:none}
+.train-metrics {border-radius:18px;overflow:hidden;background:var(--line);border:1px solid var(--line);gap:1px}
+.train-metrics>div {padding:13px 16px;display:grid;gap:3px;background:white}
+.train-metrics span {color:var(--soft);font-size:12px}
+.train-metrics strong {font-size:clamp(18px,4.5vw,22px);font-weight:550;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.train-reset button {padding-inline:14px;color:var(--accent);flex-shrink:0}
+.studio-confirm {margin:auto;width:min(380px,90vw);padding:23px;background:var(--paper);color:var(--ink);border-radius:22px;animation:rise .2s var(--ease)}
+.studio-confirm p {font-size:15px;line-height:1.55;margin:12px 0 22px}
+.studio-confirm footer {justify-content:flex-end}
+.studio-confirm footer button:last-child {color:white;background:var(--accent)}
+@media(min-width:768px) {
+  .studio-nav.studio-side {display:flex}
+  .train-controls {grid-template-columns:2fr 1fr 1fr}
+  .train-controls .primary {grid-column:auto;height:44px}
+  .train-metrics {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:480px) {
+  .studio-page .p-5 {padding:15px}
+  .studio-page .grid {column-gap:12px}
+  .studio-page .train-metrics {column-gap:1px}
+  .studio-page .flex:not(.flex-col):has(>button:nth-child(4)) {flex-wrap:wrap}
+  .studio-page :is(input,textarea):not([type=range]) {font-size:16px}
+}
+@media(hover:hover) {.studio-nav button:hover,.studio-bar button:hover {background:#eae6df}}
+@keyframes rise {from {opacity:0;transform:translateY(9px)}}
+@keyframes slide-in {from {transform:translateX(-100%)}}
+@keyframes veil {from {opacity:0}}

@@ -14,6 +14,7 @@ interface PlaygroundViewProps {
   generation: GenerationResult | null;
   attention: AttentionSnapshot | null;
   step: number;
+  sampling: boolean;
   onGenerate: () => void;
   onRefreshAttention: (text: string) => void;
 }
@@ -30,7 +31,7 @@ export function PlaygroundView({
   generation,
   attention,
   step,
-  onGenerate,
+  sampling, onGenerate,
   onRefreshAttention,
 }: PlaygroundViewProps) {
   const [selectedStepIdx, setSelectedStepIdx] = useState<number>(0);
@@ -62,13 +63,14 @@ export function PlaygroundView({
         </div>
         <button
           type="button"
+          disabled={sampling}
           onClick={() => {
             setSelectedStepIdx(0);
             onGenerate();
           }}
           className="px-4 py-2 text-xs font-medium text-white bg-blue-700 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          Generate Completion
+          {sampling ? "Generating…" : "Generate Completion"}
         </button>
       </div>
 

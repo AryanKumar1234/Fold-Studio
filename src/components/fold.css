@@ -1,9 +1,9 @@
 /* Fold2's warm canvas, centered model menu, serif replies and floating composer. */
 .fold-chat {
-  --ink:#2f2b26; --soft:#726d65; --line:#e9e4db; --accent:#ad492d;
+
   background:#faf9f6; color:var(--ink); font:16px system-ui,sans-serif;
-  height:100vh; height:100dvh; display:flex; flex-direction:column; min-height:0;
-  padding:0 max(14px,calc((100% - 700px)/2)) 12px; overflow:hidden;
+  height:100%; display:flex; flex-direction:column; min-height:0;
+  padding:0 max(14px,calc((100% - 720px)/2)) 14px; overflow:hidden;
 }
 .fold-chat button {cursor:pointer; color:inherit}
 .fold-chat button:disabled {cursor:default}
@@ -12,40 +12,50 @@
 .fold-top,.fold-panel header,.fold-dock footer,.fold-turn footer,.fold-panel label,.fold-choice {
   display:flex; align-items:center; justify-content:space-between; gap:8px;
 }
-.fold-top {min-height:62px;flex:none;border-bottom:1px solid #ebe8e2}
-.fold-top button,.fold-panel header button {padding:9px}
+.fold-top {min-height:64px;flex:none}
+.fold-top button,.fold-panel header button {padding:11px;border-radius:16px;min-width:44px;min-height:44px}
 .fold-badge {flex:1;min-width:0;display:grid;justify-items:center}
 .fold-badge b {display:flex;align-items:center;gap:5px;font-weight:600;letter-spacing:-.2px}
 .fold-badge small {font-size:12px;color:var(--soft);margin-top:2px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .fold-thread {flex:1;min-height:0;overflow-y:auto;padding:16px 4px;display:flex;flex-direction:column;gap:20px;scrollbar-width:thin}
 .fold-thread>* {flex-shrink:0}
-.fold-welcome {margin:auto 0;text-align:center;padding:14px 0}
-.fold-welcome>svg {margin:0 auto 14px}
-.fold-welcome h1 {font:normal 32px/1.15 Georgia,serif;letter-spacing:-1px;margin:0 0 30px}
-.fold-starters {display:grid;text-align:left;max-width:300px;margin:auto}
-.fold-starters button {display:flex;border-bottom:1px solid var(--line);padding:13px 12px;align-items:center;
-  gap:14px;text-align:left;color:#534d45;font:450 15px system-ui}
+.chat-page {height:100%;min-height:0;animation:veil .2s ease}
+.fold-welcome {width:min(100%,480px);margin:auto;padding:12px 6px 20px;animation:rise .32s var(--ease)}
+.fold-mark {margin-bottom:15px;animation:unfold .5s var(--ease);transform-origin:15% 70%}
+@keyframes unfold {from {opacity:.15;transform:rotate(-12deg) scale(.78)}}
+.fold-welcome h1 {font:400 clamp(29px,8vw,42px)/1.12 Georgia,serif;letter-spacing:-.043em;text-wrap:balance;color:#322a24}
+.fold-welcome p {font-size:14px;line-height:1.5;color:var(--soft);margin:10px 0 24px}
+.fold-starters {display:grid;gap:5px}
+.fold-starters button {width:100%;display:flex;align-items:center;gap:13px;padding:14px 4px;text-align:left;color:#49423c;font-size:15px;animation:rise .3s var(--ease) backwards}
+.fold-starters button+button {border-top:1px solid var(--line);animation-delay:45ms}
+.fold-starters button:nth-child(3) {animation-delay:90ms}
 .fold-starters svg,.fold-panel .fold-link,.fold-choice svg {color:var(--accent)}
-.fold-starters button:hover {background:#f4f2ee}
-.fold-me,.fold-turn {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.58}
-.fold-me {align-self:end;max-width:88%;background:#efede8;border-radius:18px;padding:11px 15px;font-size:15px}
-.fold-turn {font:18px/1.58 Georgia,serif}
-.fold-turn small {display:block;color:#985038;font:600 12px system-ui;margin-bottom:8px}
-.fold-turn footer {justify-content:start;font:500 12px system-ui;color:var(--soft);gap:14px}
-.fold-turn footer button,.fold-download,.fold-model {display:flex;align-items:center;gap:6px;padding:7px 0}
+.fold-starters button:nth-child(2) svg:first-child {color:#34746c}
+.fold-starters button:nth-child(3) svg:first-child {color:#736196}
+.fold-starters button svg:last-child {margin-left:auto;color:#8d867e}
+.fold-me,.fold-turn {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.58;animation:rise .2s var(--ease)}
+.fold-me {align-self:end;max-width:88%;background:#edeae4;border-radius:20px 20px 6px 20px;padding:11px 16px;font-size:16px}
+.fold-turn {font:18px/1.56 Georgia,serif}
+.fold-turn small {display:flex;align-items:center;gap:6px;color:var(--soft);font:550 12px system-ui;margin-bottom:7px}
+.fold-turn footer {justify-content:start;font:500 13px system-ui;color:var(--soft);gap:16px}
+.fold-turn footer button,.fold-download,.fold-model,.fold-running {display:flex;align-items:center;gap:7px;min-height:42px}
+.fold-chat .fold-running {border-radius:16px;padding:0 12px;background:#e8f2eb;color:#2c6050;font-size:13px;align-self:center;flex:none}
+.fold-jump {height:0;position:relative;z-index:2}
+.fold-jump button {position:absolute;bottom:8px;left:calc(50% - 21px);width:42px;height:42px;border:1px solid var(--line);background:white;border-radius:50%;box-shadow:0 2px 12px #44342212;display:grid;place-items:center}
 .fold-dot {display:inline-block;background:#bb502e;width:10px;height:10px;border-radius:50%;margin-left:5px;animation:foldPulse 1s ease-in-out infinite alternate}
 @keyframes foldPulse {to{opacity:.25}}
 .fold-hint,.fold-chat .fold-download {font-size:12px;color:var(--soft);margin:2px 3px 8px}
-.fold-chat .fold-download {align-self:flex-start;border:1px solid #efd1c4;border-radius:12px;padding:9px 11px;color:#96391f;background:#fcf0ea;font-weight:550}
+.fold-chat .fold-download {position:relative;overflow:hidden;flex:none;align-self:stretch;justify-content:center;border-radius:16px;padding-inline:10px;color:#973d23;background:#f8ece4;font-weight:550;font-size:13px;margin:0 0 10px}
+.fold-download progress {position:absolute;bottom:0;left:0;width:100%;height:3px;accent-color:var(--accent)}
 .fold-dock {background:white;border:1px solid #ddd9d1;box-shadow:0 2px 6px #5334190a,0 10px 24px #44342208;border-radius:24px;padding:10px;flex:none}
-.fold-dock textarea {display:block;outline:none!important;width:100%;padding:5px 6px;resize:none;min-height:50px;max-height:20vh;font:16px/1.4 system-ui}
+.fold-dock textarea {display:block;outline:none!important;width:100%;padding:5px 6px;resize:none;min-height:40px;max-height:max(40px,20dvh);font:16px/1.4 system-ui}
 .fold-dock textarea::placeholder {color:#847d73}
-.fold-dock footer {margin-top:6px}
+.fold-dock footer {margin-top:4px}
 .fold-dock select,.fold-dock .fold-model {min-width:0;padding:9px 10px;font:13px system-ui;border:0;background:#f6f5f2;border-radius:12px}
 .fold-dock .fold-model {overflow:hidden;max-width:72%;white-space:nowrap}
 .fold-dock .fold-send {flex:none;margin-left:auto;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;background:var(--accent);color:white}
-.fold-send:disabled {opacity:.45}
-.fold-panel {color:var(--ink);background:#faf9f6;width:min(430px,95vw);margin:auto;border:0;border-radius:23px;padding:16px;max-height:90dvh;overflow:auto}
+.fold-chat .fold-send:disabled {opacity:1;background:#ebe8e3;color:#817a70}
+.fold-panel {color:var(--ink);background:#faf9f6;width:min(460px,100vw);margin:auto;border:0;border-radius:23px;padding:16px;max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain}
 .fold-panel::backdrop {background:rgb(42 32 21 / 35%)}
 .fold-panel h2 {font:normal 26px Georgia,serif}
 .fold-panel article {margin-top:12px;padding:15px;background:white;border-radius:16px;border:1px solid var(--line)}
@@ -57,3 +67,28 @@
 .fold-panel .fold-cta {display:block;background:var(--accent);color:white;padding:11px 17px;border-radius:13px;width:100%;margin-top:14px;font:600 14px system-ui}
 .fold-panel .fold-error,.fold-error {color:#9a271b}
 @media(max-height:540px){.fold-top{min-height:48px}.fold-hint{display:none}.fold-dock textarea{min-height:36px;height:36px}.fold-chat{padding-bottom:5px}}
+
+.fold-dock {transition:border-color .18s,box-shadow .2s}
+.fold-dock:focus-within {border-color:#c9ac98;box-shadow:0 2px 10px #5c351509}
+.fold-panel[open] {animation:rise .24s var(--ease)}
+.fold-panel article[data-selected=true] {border-color:#d8b5a4}
+.fold-panel .fold-link,.fold-panel .fold-choice {min-height:40px}
+.fold-thread {overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:none}
+.fold-thread::-webkit-scrollbar {display:none}
+@media(hover:hover) {.fold-starters button:hover,.fold-top button:hover {background:#f1eee8}}
+@media(max-width:560px) {
+  .fold-panel {margin:auto 0 0;max-width:none;border-radius:26px 26px 0 0;padding:8px 16px 20px}
+  .fold-panel[open] {animation:sheet-in .24s var(--ease)}
+  .fold-panel header {position:sticky;top:-8px;background:var(--paper);z-index:1;padding-top:6px}
+}
+@media(max-width:345px){.fold-chat .fold-download {font-size:12px}.fold-starters button {font-size:14px}}
+@media(max-height:540px) {
+  .fold-chat .fold-download {min-height:34px;margin-bottom:5px}
+  .fold-welcome {padding:0 6px}
+  .fold-welcome h1 {font-size:24px}
+  .fold-welcome p,.fold-mark {display:none}
+  .fold-dock {padding:6px 10px}
+  .fold-top button {padding-block:4px}
+  .fold-dock textarea {min-height:32px;max-height:60px}
+}
+@keyframes sheet-in {from {opacity:.65;transform:translateY(15%)}}

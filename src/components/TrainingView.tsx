@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Play, Pause, RotateCcw, FastForward, StepForward, ArrowRight } from 'lucide-react';
 import { LossChart } from './LossChart';
 import type { ModelConfig, TrainingConfig, TrainingStepMetric } from '../ml/types';
@@ -7,6 +8,7 @@ interface TrainingViewProps {
   trainingConfig: TrainingConfig;
   parameterCount: number;
   isTraining: boolean;
+  pausing: boolean;
   step: number;
   tokensSeen: number;
   lastTrainLoss: number | null;
@@ -29,7 +31,7 @@ export function TrainingView({
   modelConfig,
   trainingConfig,
   parameterCount,
-  isTraining,
+  isTraining, pausing,
   step,
   tokensSeen,
   lastTrainLoss,
@@ -49,111 +51,40 @@ export function TrainingView({
 }: TrainingViewProps) {
   const maxHist = Math.max(...weightStats.histogram, 1);
   const progressPct = Math.min(100, Math.round((step / Math.max(1, trainingConfig.maxSteps)) * 100));
-  const recentRows = [...history].reverse().slice(0, 8);
+  const recentRows = history.slice(-8).reverse();
+  const reset = useRef<HTMLDialogElement>(null);
+  const ready = !isTraining && !isLoadingWeights;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            {modelConfig.name}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {modelConfig.nLayers} layers · {modelConfig.nHead} heads · width {modelConfig.nEmbd} · {modelConfig.activation.toUpperCase()} · {datasetName}
-            {isLoadingWeights ? ' · Loading binary weights…' : ''}
-          </p>
+    <div className="train-view space-y-5">
+      <section className="train-overview">
+        <div className="train-heading">
+          <h1>{modelConfig.name}</h1>
+          <span role="status">{isTraining && <i className="running"/>}
+            {isLoadingWeights ? 'Loading' : pausing ? 'Pausing' : isTraining ? 'Training' : step >= trainingConfig.maxSteps ? 'Complete' : step ? 'Paused' : 'Ready'}
+          </span>
         </div>
+        <p>{datasetName} · {modelConfig.nLayers} layers · {modelConfig.nHead} heads</p>
+        <div className="train-progress">
+          <span>Step <strong>{step.toLocaleString()}</strong> / {trainingConfig.maxSteps.toLocaleString()}</span>
+          <span>{progressPct}%</span>
+        </div>
+        <div className="train-track"><div style={{transform:'scaleX('+progressPct/100+')'}}/></div>
+        <div className="train-controls">
+          <button className="primary" disabled={pausing || isLoadingWeights} onClick={onToggleTrain}>
+            {isTraining ? <Pause size={16}/> : <Play size={16}/>}
+            {pausing ? 'Finishing step…' : isTraining ? 'Pause Training' : step >= trainingConfig.maxSteps ? 'Continue +100' : step ? 'Resume Training' : 'Start Training'}
+          </button>
+          <button disabled={!ready} onClick={onStepOnce}><StepForward size={16}/>Step +1</button>
+          <button disabled={!ready} onClick={onRunBurst}><FastForward size={16}/>Run +20</button>
+        </div>
+      </section>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onStepOnce}
-            disabled={isTraining}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <StepForward className="w-3.5 h-3.5" aria-hidden="true" />
-            Step +1
-          </button>
-          <button
-            type="button"
-            onClick={onRunBurst}
-            disabled={isTraining}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <FastForward className="w-3.5 h-3.5" aria-hidden="true" />
-            Run +20
-          </button>
-          <button
-            type="button"
-            onClick={onResetModel}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Reset Weights
-          </button>
-          <button
-            type="button"
-            onClick={onToggleTrain}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              isTraining
-                ? 'bg-slate-900 text-white hover:bg-slate-800'
-                : 'bg-blue-700 text-white hover:bg-blue-800'
-            }`}
-          >
-            {isTraining ? (
-              <>
-                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                Pause Training
-              </>
-            ) : (
-              <>
-                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                {step >= trainingConfig.maxSteps ? 'Continue +100' : step > 0 ? 'Resume Training' : 'Start Training'}
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* 4-column flat hairline KPI strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 rounded-lg divide-y lg:divide-y-0 lg:divide-x divide-slate-200 bg-white">
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Parameters</p>
-          <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {parameterCount.toLocaleString()}
-          </p>
-          <p className="text-xs text-slate-500 mt-1">Pure TypeScript weights</p>
-        </div>
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Optimizer Step</p>
-          <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {step} <span className="text-sm font-normal text-slate-400">/ {trainingConfig.maxSteps}</span>
-          </p>
-          <div className="mt-2 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-blue-700 transition-[width] duration-150"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        </div>
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Train Loss</p>
-          <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {lastTrainLoss !== null ? lastTrainLoss.toFixed(4) : '—'}
-          </p>
-          <p className="text-xs text-slate-500 font-mono tabular-nums mt-1">
-            {tokensSeen.toLocaleString()} tokens seen
-          </p>
-        </div>
-        <div className="p-4">
-          <p className="text-xs text-slate-500">Validation Loss</p>
-          <p className="text-xl font-semibold text-slate-900 font-mono tabular-nums mt-1">
-            {lastValLoss !== null ? lastValLoss.toFixed(4) : '—'}
-          </p>
-          <p className="text-xs text-slate-500 mt-1">
-            {trainingConfig.optimizer.toUpperCase()} · {trainingConfig.lrSchedule} LR
-          </p>
-        </div>
+      <div className="train-metrics">
+        <div><span>Training loss</span><strong>{lastTrainLoss?.toFixed(5) ?? '—'}</strong></div>
+        <div><span>Validation loss</span><strong>{lastValLoss?.toFixed(5) ?? '—'}</strong></div>
+        <div><span>Parameters</span><strong>{parameterCount.toLocaleString()}</strong></div>
+        <div><span>Tokens seen</span><strong>{tokensSeen.toLocaleString()}</strong></div>
       </div>
 
       {/* Main focal chart + right-rail controls */}
@@ -292,8 +223,8 @@ export function TrainingView({
               {weightStats.histogram.map((count, i) => (
                 <div
                   key={i}
-                  className="flex-1 bg-slate-800/80 rounded-t-[1px] transition-all duration-150"
-                  style={{ height: `${Math.max(2, (count / maxHist) * 100)}%` }}
+                  className="flex-1 bg-slate-800/80 rounded-t-[1px] origin-bottom transition-transform duration-150"
+                  style={{height:"100%", transform:"scaleY("+Math.max(.02,count/maxHist)+")"}}
                   title={`Bin ${i + 1}: ${count} parameters`}
                 />
               ))}
@@ -302,6 +233,19 @@ export function TrainingView({
               <span>{weightStats.min.toFixed(3)}</span>
               <span>{weightStats.max.toFixed(3)}</span>
             </div>
+          </div>
+
+          <div className="train-reset">
+            <small>{modelConfig.activation.toUpperCase()} · Width {modelConfig.nEmbd} · {trainingConfig.optimizer.toUpperCase()} · {trainingConfig.lrSchedule} LR</small>
+            <button onClick={() => reset.current?.showModal()} disabled={!ready}><RotateCcw size={15}/>Reset weights</button>
+            <dialog className="studio-confirm" ref={reset} aria-label="Reset weights">
+              <h2>Reset {modelConfig.name}?</h2>
+              <p>This clears training progress and Fold Core chat. Your dataset and Qwen installation stay on this device.</p>
+              <footer>
+                <button onClick={() => reset.current?.close()}>Cancel</button>
+                <button onClick={() => {reset.current?.close(); onResetModel();}}>Reset weights</button>
+              </footer>
+            </dialog>
           </div>
 
           {/* Repo Export Shortcut */}

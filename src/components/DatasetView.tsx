@@ -1,3 +1,4 @@
+import { useMemo, useState, useEffect } from 'react';
 import { CORE_PRESET } from '../ml/corePreset';
 import { DATASET_PRESETS } from '../ml/datasets';
 import { formatTokenDisplay, type CharTokenizer } from '../ml/tokenizer';
@@ -21,7 +22,9 @@ export function DatasetView({
   onSelectPreset,
   onChangeCorpus,
 }: DatasetViewProps) {
-  const snapshot = tokenizer.snapshot(corpus);
+  const snapshot = useMemo(() => tokenizer.snapshot(corpus), [tokenizer,corpus]);
+  const [limit, setLimit] = useState(64);
+  useEffect(() => setLimit(64), [tokenizer]);
   const previewText = corpus.slice(0, 72);
   const previewIds = tokenizer.encode(previewText);
 
@@ -121,7 +124,7 @@ export function DatasetView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs font-mono tabular-nums text-slate-700">
-                {snapshot.frequencies.map((item) => (
+                {snapshot.frequencies.slice(0, limit).map((item) => (
                   <tr key={item.id}>
                     <td className="py-1.5 px-4 text-slate-400">{item.id}</td>
                     <td className="py-1.5 px-4 font-semibold text-slate-900">{formatTokenDisplay(item.char)}</td>
@@ -131,6 +134,7 @@ export function DatasetView({
                 ))}
               </tbody>
             </table>
+            {limit < snapshot.frequencies.length && <button className="studio-action" onClick={() => setLimit(n=>n+128)}>Show more tokens</button>}
           </div>
         </div>
       </div>
