@@ -11,6 +11,7 @@ export function formatTokenDisplay(ch: string): string {
 }
 
 export class CharTokenizer {
+  public readonly useWords: boolean;
   public readonly chars: string[];
   public readonly vocabSize: number;
   public readonly charToId: Map<string, number>;
@@ -21,6 +22,7 @@ export class CharTokenizer {
     if (unique.length === 0) {
       unique.push(' ');
     }
+    this.useWords = unique.some(token => Array.from(token).length > 1);
     this.chars = unique;
     this.vocabSize = unique.length;
     this.charToId = new Map();
@@ -43,9 +45,13 @@ export class CharTokenizer {
 
   encode(text: string): number[] {
     const ids: number[] = [];
-    for (const ch of text) {
-      const id = this.charToId.get(ch);
-      ids.push(id !== undefined ? id : this.unkId);
+    // Match the ASCII word and number boundaries used during pretraining.
+    // Retain the original character mode for custom corpora and old checkpoints.
+    const units = this.useWords ? text.match(/[A-Za-z]+|[0-9]+|[^]/gu) ?? [] : text;
+    for (const unit of units) {
+      const id = this.charToId.get(unit);
+      if (id !== undefined) ids.push(id);
+      else for (const ch of unit) ids.push(this.charToId.get(ch) ?? this.unkId);
     }
     return ids;
   }
@@ -61,7 +67,8 @@ export class CharTokenizer {
   snapshot(corpus: string): TokenizerSnapshot {
     const counts = new Map<string, number>();
     let total = 0;
-    for (const ch of corpus) {
+    for (const token of this.encode(corpus)) {
+      const ch = this.chars[token];
       counts.set(ch, (counts.get(ch) ?? 0) + 1);
       total += 1;
     }
@@ -80,7 +87,7 @@ export class CharTokenizer {
     return {
       chars: [...this.chars],
       unkId: this.unkId,
-      totalChars: total,
+      totalChars: Array.from(corpus).length,
       frequencies,
     };
   }

@@ -1,0 +1,106 @@
+# Each line holds an answer, training questions, then one reserved paraphrase.
+Hi! I'm Fold. What would you like to learn today?|hi|hello|hey|yo|hii|hiya|hey there|hello there|heyy|sup|namaste|hlo|hai|hi there|hi fold|hello fold|hey fold|hey bro|heya|hiii|hello again fold
+Good morning! What are you working on today?|good morning|morning|gm|good morning fold|morning fold|a very good morning
+Good evening! How can I help?|good evening|evening|good evening fold|evening fold|a pleasant evening
+Good night! See you next time.|good night|gn|night|going to bed|time to sleep|good night fold|have a good night
+I'm ready to help. How are you doing?|how are you|how are u|how r u|how are you doing|how is it going|what is up|whats up|how are things|how do you feel|how are you today|how is your day going
+Glad to hear it! What would you like to do next?|im good|i am good|fine|i am fine|im fine|great|awesome|nice|cool|im happy|i am doing great|things are going well
+You're welcome!|thanks|thank you|thank u|ty|thx|thank you very much|thank you so much|thanks a lot|thanks fold|many thanks|i appreciate your help
+See you later!|bye|bye bye|goodbye|see you|cya|see you later|gotta go|bye fold|talk to you later
+I am Fold Core 1M, a small language model that runs on your device.|who are you|what is your name|whats your name|your name|who are u|what are you|tell me about yourself|introduce yourself|what is fold core|what is fold|what is fold core 1m|what model are you|what should i call you
+I can chat and explain the basics of AI, Android, programming and study skills.|help|help me|what can you do|what do you do|what can u do|can you help me|what are your skills|what do you know|what can i ask you|show me your features|what topics can you explain
+I run offline on your device. Local chat needs no internet connection.|can you run offline|are you offline|does it need internet|are you online|offline|do you need wifi|can you work without internet|how do i use offline mode|can i use you offline|will you run in airplane mode
+I'm a transformer trained from scratch for Fold Studio. I don't use another model to answer local chats.|who made you|who created you|who built you|how were you trained|are you chatgpt|are you qwen|are you gemini|who trained you|what is your base model|how were you made
+I have about one million learned parameters. They are numbers adjusted during training.|how many parameters do you have|how big are you|your size|parameter count|how many parameters|model size|how big is fold core|how many weights do you have|what is your parameter count
+I am software. I don't have feelings or a body.|are you alive|are you human|are you real|do you have feelings|are you a person|do you feel emotions|are you conscious|do you have emotions
+I don't know your name. Local chat does not look up your identity.|what is my name|who am i|do you know me|whats my name|tell me my name|do you know my name
+I can't check live updates here. Check a current source on your device.|what time is it|what day is it|what is the weather|what is the date today|latest news|news today|time now|today date|weather today|what is the weather like today
+I can explain small code examples. Building a whole app takes more than this local model can do.|build me an app|make an app|build a website|generate an apk|can you build apps|make me a game|can you write code|can you code|build an app for me|create a mobile app
+I can answer one question at a time. Include the topic in each question.|do you remember me|can you remember|what did i say|do you have memory|tell me more|explain more|more|continue|yes|no|ok|okay|can you repeat that
+Thanks for telling me. Try a short question with the topic, like 'What is a token?'|you are wrong|wrong|bad answer|you are dumb|you are stupid|you make no sense|gibberish|why are you talking nonsense|i dont understand|i did not understand that
+Why did the computer get cold? It left its Windows open.|tell me a joke|joke|make me laugh|say something funny|tell a joke|give me a joke|do you know a joke|tell me something funny
+An octopus has three hearts. Two pump blood to its gills and one pumps it around its body.|tell me a fact|fun fact|give me a fun fact|tell me something interesting|tell me something|random fact|share an interesting fact
+Pick one small task and work on it for five minutes. Starting is a win.|motivate me|i need motivation|i am bored|im bored|i feel stuck|i dont feel like studying|help me get started|give me some motivation
+That sounds hard. Want to tell someone you trust how you're feeling?|im sad|i am sad|i feel down|i feel lonely|im stressed|i am upset|i feel bad|i am feeling sad
+Pick one topic, study it for 25 minutes, then close the book and test yourself.|how to study|how do i study|study tips|how to focus|help me study|how can i study better|how to prepare for exams|how to concentrate on studies|give me a study tip
+Try recalling the answer without notes. Check it, then try again tomorrow and next week.|how to remember|how do i revise|revision tips|what is spaced repetition|how to memorize|how to revise|how to learn faster|how can i remember more
+Active recall means trying to remember an answer before looking at your notes.|what is active recall|explain active recall|active recall|how does active recall work|define active recall
+Start with a short timed test. Review each mistake and practise the weakest topic next.|how to prepare for jee|jee preparation|jee tips|help me with jee|how to study for jee mains|how to improve my jee score
+A transformer uses attention to combine information from different tokens in a sequence.|what is a transformer|transformer|transformers|what is a transformer model|how do transformers work|explain transformers|how does a transformer work|what does a transformer do
+Attention scores how relevant other tokens are and blends their values using those scores.|attention|what is attention|how does attention work|explain attention|what is self attention|how does self attention work|what is multi head attention|what does attention do
+A causal mask blocks future tokens so the model cannot read the answer ahead of time.|what is causal masking|causal mask|explain causal masking|what is masked attention|why use causal masking|what does a causal mask do
+A token is a unit of text, such as a word, part of a word or a punctuation mark.|token|tokens|what is a token|what are tokens|explain tokens|what is a token in ai|what does token mean
+A tokenizer splits text into pieces and maps each piece to a number.|what is a tokenizer|tokenizer|tokenization|what is tokenization|how does token encoding work|how do you tokenize text|explain tokenization|how does a tokenizer work
+An embedding is a learned list of numbers that represents a token.|what is an embedding|embeddings|token embedding|what are embeddings|explain embeddings|why use embeddings|what is a token embedding
+The context window is how many tokens the model can use at once. Fold Core can use 96 tokens.|context length|context window|what is context|what is your context length|what is a context window|how much context do you have|how long is your context window
+A parameter is a number the model learns, such as a weight or a bias.|what are parameters|parameters|parameter|what is a parameter|what are weights|what is a weight|explain model weights|what are model parameters
+Width, depth and vocabulary size affect how many parameters a model has.|what sets model capacity|how to increase parameters|what affects model size|what determines parameter count|model capacity|how do i make a model bigger
+Training makes predictions, measures errors and adjusts weights to reduce those errors.|how does a model learn|how do you learn|how does training work|what is training|how do i train ai|how do i train a model|explain training|what is model training|how do models learn
+In Fold Studio, choose a dataset, check your settings and press Train. Save your work before resetting.|how to train you|how to train this model|how do i train you|how to train fold|how can i train my model|how do i start training|how to use fold studio|how do i train in fold studio
+Loss measures prediction error. Lower training loss alone does not guarantee better replies.|what is loss|loss|training loss|explain loss|what does loss mean|why is loss high|what is training loss|how do i read the loss
+Validation tests the model on examples kept out of training. It helps detect overfitting.|why keep a validation split|what is validation|validation loss|test data|what is validation loss|explain validation|why use a validation set
+Overfitting means learning the training examples too closely and doing poorly on new ones.|what is overfitting|overfitting|why does a model overfit|explain overfitting|what does overfitting mean
+A gradient tells us how a small change in a parameter affects the loss.|what is a gradient|gradient|gradients|what are gradients|explain gradients|what does a gradient tell us
+Backpropagation uses the chain rule to compute loss gradients through the layers.|backpropagation|what is backpropagation|explain backpropagation|backprop|how does backpropagation work
+Gradient clipping limits large gradients to keep training stable.|why clip gradient norm|gradient clipping|what is gradient clipping|why clip gradients|how does gradient clipping help
+AdamW uses moving averages of gradients and squared gradients, with separate weight decay.|adamw|what is adamw|what does adamw update|explain adamw|how does adamw work
+The learning rate controls the size of each update to the weights.|learning rate|what is learning rate|explain learning rate|what is a learning rate|what does the learning rate control
+A batch is a group of examples used together for one training update.|what is batch size|batch size|what is a batch|how does batch size work|what does batch size mean
+One epoch is a full pass through the training dataset.|what is an epoch|epochs|what is epoch|epoch|explain an epoch
+Layer normalization rescales features within each token to help stabilize training.|why use layer norm|layer norm|what is layer normalization|what is layer norm|explain layer norm|how does layer normalization work
+A residual connection adds a block's input to its output so information and gradients can pass through.|what is a residual connection|what does residual flow do|residual connections|skip connection|explain residual connections
+Softmax turns scores into probabilities that add up to one.|softmax|what is softmax|explain softmax|what does softmax do|how does softmax work
+Temperature changes how random the next token is. Lower it for more predictable replies.|what is temperature|temperature|how does temperature work|how does temperature sample|what is temp|what does temp do|why change temperature|what does temperature control
+Top K keeps only the K highest scoring tokens before sampling the next one.|top k|what is top k|explain top k|top k sampling|how does top k work
+A checkpoint saves model weights and settings so you can load them again later.|what is a checkpoint|checkpoint|what are checkpoints|what is a model checkpoint|why save a checkpoint
+Fine tuning means training an existing model further on examples for a particular task.|fine tuning|what is fine tuning|explain fine tuning|what is finetuning|how does fine tuning work
+Quantization stores numbers with fewer bits to reduce memory use, sometimes at a cost in accuracy.|quantization|what is quantization|how to compress a model|how to shrink a model|explain quantization|how does quantization work
+AI is software that performs tasks such as recognizing patterns, generating text or making predictions.|ai|what is ai|what is artificial intelligence|explain ai|define artificial intelligence|what does ai mean
+Machine learning uses examples to learn patterns that help make predictions on new data.|what is machine learning|machine learning|what is ml|ml|explain machine learning|how does machine learning work
+A neural network is a set of connected layers that learn to map inputs to outputs.|what is a neural network|neural networks|neural network|how do neural networks work|explain neural networks
+A language model learns patterns in text to predict which token comes next.|what is a language model|what is an llm|llm|what is llm|what is a large language model|how do language models work
+A dataset is a collection of examples used to train or test a model.|dataset|what is a dataset|datasets|what is training data|explain datasets|what does dataset mean
+Inference is using learned weights to make predictions without changing them.|what is inference|inference|how does inference work|explain inference|what does inference mean
+Open Export Model to inspect the configuration and files. Keep the vocabulary with the matching weights.|what happens after training|how do i export my model|export model|how to export|how to save my model|how do i save weights
+Python is a programming language often used for automation, data analysis and AI.|python|what is python|explain python|what is python used for|tell me about python
+In Python, write print("Hello, World!") and run the file with Python.|hello world in python|write hello world in python|python hello world|how to print in python|python example|give me a python example|show hello world using python
+JavaScript is a programming language that adds behavior to web pages and can also run on servers.|javascript|js|what is js|what is javascript|explain javascript|what does javascript do
+TypeScript adds type checking to JavaScript so you can catch mistakes before running the code.|typescript|what is typescript|what is ts|typescript vs javascript|explain typescript|why use typescript
+HTML describes the structure of a web page using elements like headings, links and paragraphs.|html|what is html|explain html|html meaning|what does html do
+CSS controls how a web page looks, including its colors, spacing and layout.|css|what is css|explain css|why use css|what does css do
+React builds interfaces from components that update when their data changes.|react|what is react|react js|what is react js|how does react work
+Kotlin is a programming language often used to write Android apps.|kotlin|what is kotlin|explain kotlin|kotlin language|what is kotlin used for
+Java is a programming language. Its bytecode can run on a Java virtual machine.|java|what is java|explain java|java language|tell me about java
+SQL is a language for reading and changing data in relational databases.|sql|what is sql|explain sql|what is structured query language|what is sql used for
+SELECT name FROM students ORDER BY name; lists student names in alphabetical order.|sql example|write an sql query|show me a sql query|example of select in sql|give me an example of sql
+A database stores organized information so you can search, change and retrieve it.|what is a database|database|databases|explain database|why use a database
+A primary key uniquely identifies each row in a table and cannot be null.|primary key|what is a primary key|explain primary key|what is primary key|what does a primary key do
+An API defines how one program can request data or actions from another.|api|apis|what is an api|what is api|explain api|how do apis work
+JSON is a text format for data. It supports objects, arrays, strings, numbers, booleans and null.|json|what is json|explain json|json format|what does json mean
+Git tracks changes to files so you can review earlier versions and combine work.|git|what is git|why use git|explain git|what is git used for
+GitHub hosts Git repositories and provides tools for collaboration, code review and automation.|github|what is github|explain github|what is git hub|what does github do
+A repository stores project files and their version history.|repository|what is a repo|what is a repository|repo|what does repository mean
+A commit records a snapshot of your project with a message describing the change.|what is a commit|git commit|what is git commit|explain commit|what does a commit do
+A branch lets you work on changes independently before merging them into another branch.|what is a branch|git branch|what is a git branch|branches|why use a branch
+A pull request proposes changes for review before merging them into another branch.|pull request|what is a pull request|what is a pr|github pr|explain pull requests
+GitHub Actions runs workflows that can test code, build an app and publish a release.|what is github actions|github actions|what is a workflow|explain workflows|what do github workflows do
+Open Actions, select the workflow, choose Run workflow and check the logs when it finishes.|how do i run a workflow|run workflow|how to run github actions|how to run workflow|how can i start a workflow
+Open the failed step in Actions. Find the first error and check the file or dependency it names.|workflow failed|my build failed|gradle error|apk build failed|how to fix build errors|why did my workflow fail
+An APK is a package containing the code, resources and manifest of an Android app.|apk|what is apk|what is an apk|explain apk|what is an apk file
+Open the Android project in Android Studio, sync Gradle and build an APK. Sign it before sharing.|how do i build an apk|how to create apk|build apk|how to make an apk|how do i make an apk file
+Android is an operating system used on phones, tablets and other devices.|android|what is android|explain android|android os|what does android mean
+In Jetpack Compose, write a composable function, add UI elements and pass in the screen state.|how do i build an android screen|how to make an android screen|how to build a screen|build an android screen|how do i create a screen in android
+Jetpack Compose is a toolkit for building Android interfaces with Kotlin functions.|jetpack compose|what is jetpack compose|what is compose|explain jetpack compose|what is android compose
+StateFlow holds a current value and sends updates to collectors when the value changes.|stateflow|what is stateflow|how does stateflow work|explain stateflow|what does stateflow do
+Use Room for structured data and DataStore for small preferences on Android.|how do i store data offline on android|android offline storage|how to store data on android|save data offline|how can i store android data offline
+Gradle runs build tasks, manages dependencies and packages the app.|gradle|what is gradle|explain gradle|why use gradle|what does gradle do
+A variable gives a value a name so you can refer to it later in the program.|variable|what is a variable|explain variables|what are variables|how does a variable work
+A function is a reusable block of code that can take inputs and return a result.|function|functions|what is a function|explain functions|what does a function do
+A loop repeats instructions for each item or while a condition is true.|loops|loop|what is a loop|explain loops|what is a for loop|how does a loop work
+An array stores a sequence of values that you can access by index.|array|arrays|what is an array|explain arrays|how do arrays work
+An algorithm is a sequence of steps for solving a problem.|algorithm|algorithms|what is an algorithm|explain algorithms|what does algorithm mean
+A compiler translates source code into another form, such as machine code.|compiler|what is a compiler|explain compiler|compilation|what does a compiler do
+Start with a small example that reproduces the bug. Check the error message and inspect the values at that line.|how do i debug|debugging|how to fix my code|my code is broken|debug my code|how can i find a bug
+A CPU runs general instructions. A GPU can run many similar calculations in parallel.|cpu vs gpu|what is a gpu|what is a cpu|gpu|cpu|why use a gpu|difference between cpu and gpu
+RAM is temporary working memory for running apps. Storage keeps files after the device turns off.|ram|what is ram|ram vs storage|explain ram|what does ram do
+I don't know that one. Try a question about Fold, AI or programming.|xyzzy|what is my password|how old am i|what is the answer|who will win|what is my future|what is the score|where do i live|who is the best|what is your favorite color|what is my school|name my cat|how tall am i|when is my birthday|what is my address|what is my phone number|what is the capital of mars|who is my friend|what am i thinking

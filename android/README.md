@@ -1,12 +1,24 @@
-# Fold AI Studio — Offline Android APK
+# Fold AI Studio for Android
 
-This folder packages **Fold AI Studio** and the pre-trained **Fold Core 1M** neural transformer (1,058,619+ weights trained from scratch, bundled as `models/fold-core-1m.bin`) directly inside the `.apk` (`ai.fold.studio`) using `WebViewAssetLoader`.
+Use **Build Android APK** in GitHub Actions. The job runs model tests, builds the web app, checks offline chat in a mobile Chrome viewport, replaces the bundled web assets, signs the release APK and verifies it. Choose **Publish** on a manual run from main for a new version. Configure the four Studio signing secrets in the workflow before shipping builds intended to update one another. Without them the workflow uses a one-time signing key.
 
-It opens, trains, inspects attention/gradients, and chats with **Fold Core 1M** **100% offline** in airplane mode with zero server or internet required.
+For local builds, run npm install and npm run build at the repository root. Replace the entire contents of android/app/src/main/assets/web with the new dist output before running Gradle. The checked-in WebView assets are a historical snapshot. The workflow always refreshes them.
 
-## Automatic APK Build via GitHub Actions
+## Offline model
 
-1. Push this repository to GitHub.
-2. Open the **Actions** tab and select **Build Android APK**.
-3. The workflow builds the Vite bundle (`dist/`), embeds it into `android/app/src/main/assets/web/`, and compiles `Fold-AI-Studio-Offline.apk`.
-4. Download the **Fold-AI-Studio-Offline-APK** artifact and install it on your Android phone.
+Fold Core 1M is a small, single-turn English learning model. Its 1,047,212 weights occupy 4,188,848 bytes on disk. The bundled chat checks each generation against a local lesson, retries with a similar known question when needed, and asks for a rephrase outside its coverage. The app labels checked and guided replies. Playground shows unconstrained predictions. No network or other model is used for local answers.
+
+The decoder has four pre-normalized transformer blocks with eight attention heads, width 128 and 512 hidden feed-forward units. Its 940-token vocabulary covers known words and numbers with character fallback. The architectural window is 96 tokens. Actual training examples are shorter. It does not learn arbitrary multi-turn conversations or build whole apps.
+
+## Reproducing the training run
+
+From the repository root with Python 3.11+, NumPy 2 and Node 22.18+ installed, run
+
+```sh
+python3 scripts/core/train.py
+node scripts/core/evaluate.mjs build/core --base
+```
+
+Training uses 603 original prompts with ten template forms per prompt, including the original. They share 105 replies. The last phrasing on each lesson line is excluded from training. Validation measures response-token loss for those paraphrases of familiar topics. The loss cannot be compared directly with the old character model's loss. Each update samples 16 examples with replacement. The on-device training controls default to a batch of one and use standard next-token training on the editable corpus. Choose Fold Chat on the Dataset tab to reload the original trained weights.
+
+To evaluate a fresh checkpoint in the app, copy build/core/weights.bin to public/models/fold-core-1m.bin and build/core/meta.json to src/ml/pretrained-meta.json. Run `node scripts/core/check.mjs --held` for the checked-chat evaluation. Keep weights and vocabulary together. The older scripts outside scripts/core target earlier character checkpoints.

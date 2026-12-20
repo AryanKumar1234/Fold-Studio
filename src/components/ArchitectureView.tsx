@@ -14,7 +14,7 @@ interface ArchitectureViewProps {
 const EMBD_OPTIONS = [32, 48, 64, 128, 160];
 const HEAD_OPTIONS = [1, 2, 4, 8];
 const LAYER_OPTIONS = [1, 2, 3, 4, 6];
-const BLOCK_OPTIONS = [16, 24, 32, 48, 64];
+const BLOCK_OPTIONS = [16, 24, 32, 48, 64, 96];
 const FFN_OPTIONS = [2, 3, 4];
 
 export function ArchitectureView({

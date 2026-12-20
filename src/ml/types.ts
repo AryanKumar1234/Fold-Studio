@@ -112,6 +112,7 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  source?: string;
   mode?: 'assistant' | 'local';
   step?: number;
   temperature?: number;

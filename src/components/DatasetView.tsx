@@ -1,3 +1,4 @@
+import { CORE_PRESET } from '../ml/corePreset';
 import { DATASET_PRESETS } from '../ml/datasets';
 import { formatTokenDisplay, type CharTokenizer } from '../ml/tokenizer';
 
@@ -29,13 +30,13 @@ export function DatasetView({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Dataset & Tokenizer</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Edit the training text or switch presets. The character vocabulary and train/validation split rebuild deterministically.
+          Edit the training text or switch presets. The vocabulary and train/validation split rebuild deterministically.
         </p>
       </div>
 
       {/* Preset selector cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {DATASET_PRESETS.map((preset) => {
+        {[CORE_PRESET, ...DATASET_PRESETS].map((preset) => {
           const active = activePresetId === preset.id;
           return (
             <button
@@ -86,14 +87,14 @@ export function DatasetView({
           {/* Token ID sequence preview */}
           <div className="border border-slate-200 rounded-lg bg-white p-5">
             <h2 className="text-sm font-semibold text-slate-900 mb-1">Tokenized Sequence Preview</h2>
-            <p className="text-xs text-slate-500 mb-3">First {previewIds.length} characters mapped to vocabulary indices</p>
+            <p className="text-xs text-slate-500 mb-3">First {previewIds.length} tokens mapped to vocabulary indices</p>
             <div className="flex flex-wrap gap-1.5 font-mono text-xs">
               {previewIds.map((id, idx) => (
                 <div
                   key={idx}
                   className="border border-slate-200 rounded bg-slate-50 px-1.5 py-1 text-center min-w-[28px]"
                 >
-                  <div className="text-slate-900 font-medium leading-none">{formatTokenDisplay(previewText[idx])}</div>
+                  <div className="text-slate-900 font-medium leading-none">{formatTokenDisplay(tokenizer.chars[id])}</div>
                   <div className="text-[10px] text-slate-400 tabular-nums mt-1 leading-none">{id}</div>
                 </div>
               ))}
@@ -114,7 +115,7 @@ export function DatasetView({
               <thead className="sticky top-0 bg-slate-50 border-b border-slate-100 text-xs text-slate-500">
                 <tr>
                   <th className="py-2 px-4 font-medium">ID</th>
-                  <th className="py-2 px-4 font-medium">Char</th>
+                  <th className="py-2 px-4 font-medium">Token</th>
                   <th className="py-2 px-4 font-medium text-right">Count</th>
                   <th className="py-2 px-4 font-medium text-right">Share</th>
                 </tr>

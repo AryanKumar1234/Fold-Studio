@@ -9,6 +9,8 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
+import { CORE_PRESET, support } from './ml/corePreset';
+import { answerLocal } from './ml/localChat';
 import { DATASET_PRESETS, splitTrainVal } from './ml/datasets';
 import { CharTokenizer } from './ml/tokenizer';
 import { FoldTransformer, createSeededRng, slugifyModelName } from './ml/transformer';
@@ -33,10 +35,14 @@ import type {
 
 type NavTab = 'training' | 'chat' | 'architecture' | 'dataset' | 'playground' | 'repository';
 
-const DEFAULT_PRESET = DATASET_PRESETS[0];
+const DEFAULT_PRESET = CORE_PRESET;
+const makeTokenizer = (text: string) => text === CORE_PRESET.text
+  ? CharTokenizer.fromSerialized(PRETRAINED_META.tokenizer.chars)
+  : CharTokenizer.fromCorpus(text);
 
 const DEFAULT_TRAINING_CONFIG: TrainingConfig = {
   ...PRETRAINED_META.trainingConfig,
+  batchSize: 1, // Device training is single-threaded.
 };
 
 function makeInitialModelConfig(vocabSize: number): ModelConfig {
@@ -56,38 +62,41 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Activity }> = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>('training');
+  const [activeTab, setActiveTab] = useState<NavTab>('chat');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const [presetId, setPresetId] = useState<string>(DEFAULT_PRESET.id);
   const [corpus, setCorpus] = useState<string>(() => {
     try {
-      return window.localStorage.getItem('fold_studio_corpus_v3') || DEFAULT_PRESET.text;
+      const stored = window.localStorage.getItem('fold_studio_corpus_v4');
+      if (stored) return stored;
+      const old = window.localStorage.getItem('fold_studio_corpus_v3');
+      return old && old !== DATASET_PRESETS[0].text ? old : DEFAULT_PRESET.text;
     } catch {
       return DEFAULT_PRESET.text;
     }
   });
 
-  const tokenizer = useMemo(() => CharTokenizer.fromCorpus(corpus), [corpus]);
+  const [presetId, setPresetId] = useState(corpus === CORE_PRESET.text ? CORE_PRESET.id : 'custom');
+  const tokenizer = useMemo(() => makeTokenizer(corpus), [corpus]);
   const { trainIds, valIds } = useMemo(
     () => splitTrainVal(tokenizer.encode(corpus), 0.85),
     [tokenizer, corpus],
   );
 
   const [modelConfig, setModelConfig] = useState<ModelConfig>(() =>
-    makeInitialModelConfig(CharTokenizer.fromCorpus(corpus).vocabSize),
+    makeInitialModelConfig(tokenizer.vocabSize),
   );
   const [trainingConfig, setTrainingConfig] = useState<TrainingConfig>(DEFAULT_TRAINING_CONFIG);
   const [targetFolder, setTargetFolder] = useState<string>('models/fold-core-1m');
 
   const initialUsePretrained =
-    corpus === DEFAULT_PRESET.text &&
+    presetId === CORE_PRESET.id && corpus === DEFAULT_PRESET.text &&
     tokenizer.vocabSize === PRETRAINED_META.modelConfig.vocabSize;
 
-  const modelRef = useRef<FoldTransformer>(
-    new FoldTransformer(makeInitialModelConfig(tokenizer.vocabSize)),
-  );
-  const pretrainedLoadedRef = useRef(false);
+  const [modelRef] = useState(() => ({ current: new FoldTransformer(modelConfig) }));
+  const [loadError, setLoadError] = useState(false);
+  const [loadId, setLoadId] = useState(0);
+  const [checkedChat, setCheckedChat] = useState(initialUsePretrained);
   const rngRef = useRef<() => number>(createSeededRng(2026));
   const timerRef = useRef<number | null>(null);
   const isTrainingRef = useRef(false);
@@ -138,7 +147,7 @@ export default function App() {
   // Persist corpus edits locally
   useEffect(() => {
     try {
-      window.localStorage.setItem('fold_studio_corpus_v3', corpus);
+      window.localStorage.setItem('fold_studio_corpus_v4', corpus);
     } catch {
       // Ignore storage quota errors
     }
@@ -146,20 +155,23 @@ export default function App() {
 
   // Stream-load binary pre-trained Fold Core 1M weights into memory
   useEffect(() => {
-    if (!initialUsePretrained || pretrainedLoadedRef.current) return;
+    if (!initialUsePretrained) return;
+    const m = modelRef.current;
+    setLoadError(false);
     let cancelled = false;
     setIsLoadingWeights(true);
     fetchPretrainedWeights(PRETRAINED_META.weightsUrl)
       .then((weights) => {
-        if (cancelled) return;
-        const m = modelRef.current;
-        if (m.parameterCount !== weights.length) return;
+        if (cancelled || modelRef.current !== m) return;
+        if (weights.length !== m.parameterCount || !weights.every(Number.isFinite)) {
+          throw new Error('Invalid checkpoint');
+        }
         m.loadWeightsBinary(weights);
         m.step = PRETRAINED_META.step;
         m.tokensSeen = PRETRAINED_META.tokensSeen;
         m.lastTrainLoss = PRETRAINED_META.lastTrainLoss;
         m.lastValLoss = PRETRAINED_META.lastValLoss;
-        pretrainedLoadedRef.current = true;
+        setCheckedChat(true);
         setStep(m.step);
         setTokensSeen(m.tokensSeen);
         setLastTrainLoss(m.lastTrainLoss);
@@ -171,7 +183,7 @@ export default function App() {
         setBundleVersion((v) => v + 1);
       })
       .catch(() => {
-        // Leave freshly initialized model usable offline if binary file is missing
+        if (!cancelled && m === modelRef.current) setLoadError(true);
       })
       .finally(() => {
         if (!cancelled) setIsLoadingWeights(false);
@@ -180,7 +192,7 @@ export default function App() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loadId, initialUsePretrained]);
 
   // Keep modelConfig.vocabSize synced when corpus changes
   useEffect(() => {
@@ -216,6 +228,7 @@ export default function App() {
 
   const runSingleStep = useCallback(
     (forceSample = false) => {
+      setCheckedChat(false);
       const m = modelRef.current;
       if (m.config.vocabSize !== tokenizer.vocabSize) {
         const rebuiltCfg = { ...modelConfig, vocabSize: tokenizer.vocabSize };
@@ -252,6 +265,8 @@ export default function App() {
   const rebuildModel = useCallback(
     (overrideCfg?: ModelConfig) => {
       stopLoop();
+      setCheckedChat(false);
+      setLocalChatMessages([]);
       const nextCfg: ModelConfig = {
         ...(overrideCfg ?? modelConfig),
         vocabSize: tokenizer.vocabSize,
@@ -282,15 +297,15 @@ export default function App() {
   }, []);
 
   // Chunked non-blocking training loop
-  const runTick = useCallback(() => {
+  const runTick = useCallback((target = trainingConfig.maxSteps) => {
     if (!isTrainingRef.current) return;
-    if (modelRef.current.step >= trainingConfig.maxSteps) {
+    if (modelRef.current.step >= target) {
       stopLoop();
       setBundleVersion((v) => v + 1);
       return;
     }
     runSingleStep(false);
-    timerRef.current = window.setTimeout(runTick, 16);
+    timerRef.current = window.setTimeout(() => runTick(target), 16);
   }, [runSingleStep, stopLoop, trainingConfig.maxSteps]);
 
   const handleToggleTrain = useCallback(() => {
@@ -299,12 +314,12 @@ export default function App() {
       setBundleVersion((v) => v + 1);
       return;
     }
-    if (modelRef.current.step >= trainingConfig.maxSteps) {
-      rebuildModel();
-    }
+    const target = modelRef.current.step >= trainingConfig.maxSteps
+      ? modelRef.current.step + 100 : trainingConfig.maxSteps;
+    if (target !== trainingConfig.maxSteps) setTrainingConfig(cfg => ({ ...cfg, maxSteps: target }));
     isTrainingRef.current = true;
     setIsTraining(true);
-    timerRef.current = window.setTimeout(runTick, 16);
+    timerRef.current = window.setTimeout(() => runTick(target), 16);
   }, [rebuildModel, runTick, stopLoop, trainingConfig.maxSteps]);
 
   useEffect(() => {
@@ -313,22 +328,28 @@ export default function App() {
     };
   }, []);
 
-  const handleRunBurst = () => {
-    if (isTrainingRef.current) return;
-    for (let i = 0; i < 20; i += 1) {
-      runSingleStep(i === 19);
-    }
-    setBundleVersion((v) => v + 1);
-  };
+  const handleRunBurst = () => handleQuickTrain(20);
 
   const handleSelectPreset = (id: string) => {
-    const preset = DATASET_PRESETS.find((p) => p.id === id);
+    const preset = [CORE_PRESET, ...DATASET_PRESETS].find((p) => p.id === id);
     if (!preset) return;
     stopLoop();
     setPresetId(preset.id);
     setCorpus(preset.text);
     setPrompt(preset.samplePrompt);
-    const nextTok = CharTokenizer.fromCorpus(preset.text);
+    setCheckedChat(false);
+    setLocalChatMessages([]);
+    const nextTok = makeTokenizer(preset.text);
+    if (preset.id === CORE_PRESET.id) {
+      const cfg = makeInitialModelConfig(nextTok.vocabSize);
+      modelRef.current = new FoldTransformer(cfg);
+      setModelConfig(cfg);
+      setTrainingConfig(DEFAULT_TRAINING_CONFIG);
+      setGeneration(null);
+      setIsLoadingWeights(true);
+      setLoadId(i => i + 1);
+      return;
+    }
     const nextCfg = { ...modelConfig, vocabSize: nextTok.vocabSize };
     setModelConfig(nextCfg);
     modelRef.current = new FoldTransformer(nextCfg);
@@ -349,8 +370,9 @@ export default function App() {
     stopLoop();
     setPresetId('custom');
     setCorpus(nextText);
-    const nextTok = CharTokenizer.fromCorpus(nextText);
-    if (nextTok.vocabSize !== modelRef.current.config.vocabSize) {
+    setCheckedChat(false);
+    const nextTok = makeTokenizer(nextText);
+    if (nextTok.vocabSize !== tokenizer.vocabSize || nextTok.chars.some((w,i) => w !== tokenizer.chars[i])) {
       const nextCfg = { ...modelConfig, vocabSize: nextTok.vocabSize };
       setModelConfig(nextCfg);
       modelRef.current = new FoldTransformer(nextCfg);
@@ -369,6 +391,7 @@ export default function App() {
       temperature,
       topK,
       seed: Date.now(),
+      stopToken: tokenizer.useWords ? "\n" : undefined,
     });
     setGeneration(res);
     setAttention(modelRef.current.inspectAttention(prompt, tokenizer));
@@ -380,10 +403,19 @@ export default function App() {
 
   const handleQuickTrain = (count: number) => {
     if (isTrainingRef.current) return;
-    for (let i = 0; i < count; i += 1) {
-      runSingleStep(i === count - 1);
-    }
-    setBundleVersion((v) => v + 1);
+    isTrainingRef.current = true;
+    setIsTraining(true);
+    let remaining = count;
+    const advance = () => {
+      if (!isTrainingRef.current) return;
+      runSingleStep(--remaining === 0);
+      if (remaining > 0) timerRef.current = window.setTimeout(advance, 16);
+      else {
+        stopLoop();
+        setBundleVersion(v => v + 1);
+      }
+    };
+    timerRef.current = window.setTimeout(advance, 16);
   };
 
   const handleSendChatMessage = async (text: string) => {
@@ -395,6 +427,8 @@ export default function App() {
     };
 
     if (chatMode === 'local') {
+      if (isLocalGenerating || isLoadingWeights || loadError) return;
+      const current = modelRef.current;
       const isQaDataset = presetId === 'fold-logic' || corpus.includes('Q: ');
       const formattedPrompt = isQaDataset ? `Q: ${text}\nA: ` : text;
       const replyId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -407,24 +441,28 @@ export default function App() {
 
       window.setTimeout(() => {
         try {
-          const res = modelRef.current.generate(formattedPrompt, tokenizer, {
-            maxNewTokens: 64,
-            temperature: chatTemperature,
-            topK: 3,
-            seed: 42,
-          });
-          let reply = res.completion;
-          if (isQaDataset) {
-            const stopIdx = reply.search(/\n\s*\n|\nQ:/);
-            if (stopIdx > 0) reply = reply.slice(0, stopIdx);
+          if (current !== modelRef.current) return;
+          let source: string | undefined;
+          let cleanedReply: string;
+          if (checkedChat && presetId === CORE_PRESET.id) {
+            const result = answerLocal(current, tokenizer, text, chatTemperature, support);
+            source = result.source;
+            cleanedReply = result.content;
+          } else {
+            const res = current.generate(formattedPrompt, tokenizer, {
+              maxNewTokens: 64, temperature: chatTemperature, topK: 3, seed: 42,
+              stopToken: tokenizer.useWords ? '\n' : undefined,
+            });
+            const reply = isQaDataset ? res.completion.split(/\n\s*\n|\nQ:/)[0] : res.completion;
+            cleanedReply = reply.trim() || '(empty response — try training a few more steps)';
           }
-          const cleanedReply = reply.trim() || '(empty response — try training a few more steps)';
           setLocalChatMessages((prev) =>
             prev.map((m) =>
               m.id === replyId
                 ? {
                     ...m,
                     content: cleanedReply,
+                    source,
                     streaming: false,
                     step: modelRef.current.step,
                     temperature: chatTemperature,
@@ -432,6 +470,10 @@ export default function App() {
                 : m,
             ),
           );
+        } catch {
+          setLocalChatMessages(prev => prev.map(m => m.id !== replyId ? m : {
+            ...m, error: true, streaming: false, content: 'Local generation failed. Reload Fold Chat from Dataset.',
+          }));
         } finally {
           setIsLocalGenerating(false);
         }
@@ -570,7 +612,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, bundleVersion, targetFolder, trainingConfig, tokenizer, savedBuildFiles]);
 
-  const activePreset = DATASET_PRESETS.find((p) => p.id === presetId);
+  const activePreset = [CORE_PRESET, ...DATASET_PRESETS].find((p) => p.id === presetId);
   const activeDatasetLabel = activePreset ? activePreset.name : 'Custom Corpus';
   const activeTabLabel = NAV_ITEMS.find((i) => i.id === activeTab)?.label ?? 'Training';
 
@@ -579,6 +621,16 @@ export default function App() {
     setGhLogin(login);
   }, []);
 
+  if (isLoadingWeights || loadError) {
+    return <main className="p-8 max-w-md mx-auto" role="status">
+      <h1 className="text-xl font-semibold">Fold Core 1M</h1>
+      {loadError ? <>
+        <p className="my-4">The offline weights could not be verified. Check your installation and try again.</p>
+        <button type="button" className="rounded bg-blue-700 text-white px-4 py-2"
+          onClick={() => setLoadId(i => i + 1)}>Retry</button>
+      </> : <p className="my-4">Loading the offline model…</p>}
+    </main>;
+  }
   return (
     <div className="min-h-screen bg-white text-slate-900 flex">
       {/* Desktop Sidebar */}
@@ -729,6 +781,7 @@ export default function App() {
 
           {activeTab === 'chat' && (
             <ChatView
+              checkedChat={checkedChat}
               mode={chatMode}
               onChangeMode={setChatMode}
               specialty={assistantSpecialty}
@@ -774,7 +827,8 @@ export default function App() {
               onChangeModelConfig={handleChangeModelConfig}
               onChangeTrainingConfig={(patch) => setTrainingConfig((prev) => ({ ...prev, ...patch }))}
               onRebuildModel={() => {
-                rebuildModel();
+                setTrainingConfig(cfg => ({ ...cfg, maxSteps: modelRef.current.step + 100 }));
+      return;
                 setActiveTab('training');
               }}
             />

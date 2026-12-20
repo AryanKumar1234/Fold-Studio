@@ -3,11 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val foldAppUrl: String = (System.getenv("FOLD_APP_URL")
-    ?.trim()
-    ?.takeIf { it.startsWith("https://") })
-    ?: "https://ais-pre-gaypdmf35yh5sowyvzodrg-1026693707539.asia-northeast1.run.app"
-
 android {
     namespace = "ai.fold.studio"
     compileSdk = 35
@@ -16,14 +11,8 @@ android {
         applicationId = "ai.fold.studio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.1.0"
-
-        buildConfigField("String", "APP_URL", "\"${foldAppUrl.replace("\"", "\\\"")}\"")
-    }
-
-    buildFeatures {
-        buildConfig = true
+        versionCode = 2
+        versionName = "1.2.0"
     }
 
     buildTypes {

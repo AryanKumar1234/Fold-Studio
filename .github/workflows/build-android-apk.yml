@@ -33,11 +33,24 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx --no-install tsx --test src/ml/transformer.test.ts
+          node scripts/core/check.mjs
           npm run build
           rm -rf android/app/src/main/assets/web
           mkdir -p android/app/src/main/assets/web
           cp -R dist/* android/app/src/main/assets/web/
           ls -lh android/app/src/main/assets/web/
+
+      - name: Check offline chat and failed model loads in mobile Chrome layout
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/chat-test"
+          npm install --prefix "$RUNNER_TEMP/chat-test" --no-audit --no-fund --ignore-scripts playwright-core@1.56.1
+          cp scripts/core/browser.mjs "$RUNNER_TEMP/chat-test/"
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist > "$RUNNER_TEMP/local-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused -fsS -o /dev/null http://127.0.0.1:4173/
+          node "$RUNNER_TEMP/chat-test/browser.mjs"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -158,6 +171,6 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c SHA256SUMS
-          printf 'Offline Android app with Fold Core 1M. Requires Android 7.0 or newer.\n\n%s\n\nSHA-256\n%s\n' "$SIGNING" "$(cat SHA256SUMS)" > notes.txt
+          printf 'Fold Core 1M for Android 7.0 and newer. Local chat covers 105 short English lessons. It checks generated answers against those lessons and may ask you to rephrase. Use Playground to see raw generation.\n\nBefore installing, export local work from v1.1.0 and uninstall it. Its one-time signing key cannot sign this update.\n\n%s\n\nSHA-256\n%s\n' "$SIGNING" "$(cat SHA256SUMS)" > notes.txt
           gh release create "v$VERSION" Fold-AI-Studio-Offline.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fold AI Studio $VERSION" --notes-file notes.txt
           gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json url,assets

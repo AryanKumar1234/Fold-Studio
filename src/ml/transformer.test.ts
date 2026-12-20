@@ -211,3 +211,25 @@ test('binary Float32Array weight export/load round-trip preserves logits and che
   assert.throws(() => restored.loadWeightsBinary(new Float32Array(bin.length - 1)));
 });
 
+
+test('word tokens, fallback characters and old character vocabularies round-trip', () => {
+  const tok = CharTokenizer.fromSerialized([' ', '!', 'a', 'b', 'ab', '123', '\n']);
+  assert.deepEqual(tok.encode('ab aba 123!'), [4, 0, 2, 3, 2, 0, 5, 1]);
+  assert.equal(tok.decode(tok.encode('ab!\naba')), 'ab!\naba');
+  assert.equal(tok.snapshot('ab ab').frequencies[0].count, 2);
+  assert.equal(CharTokenizer.fromCorpus('abc').encode('abc').length, 3);
+});
+
+test('incremental decoding matches full logits across the sliding window', () => {
+  const tok = CharTokenizer.fromCorpus('abcdef');
+  const model = new FoldTransformer(makeTinyConfig('gelu', tok.vocabSize));
+  const ids = tok.encode('ab');
+  const result = model.generate('ab', tok, { seed: 25, maxNewTokens: 14, topK: tok.vocabSize });
+  for (const step of result.steps) {
+    const last = model.forward(ids.slice(-model.config.blockSize)).slice(-tok.vocabSize);
+    for (const c of step.candidates) assert.ok(Math.abs(last[c.tokenId] - c.logit) < 1e-9);
+    ids.push(step.tokenId);
+  }
+  const stopped = model.generate('ab', tok, { seed: 25, topK: tok.vocabSize, stopToken: result.steps[0].token });
+  assert.equal(stopped.completion, '');
+});

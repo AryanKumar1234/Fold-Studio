@@ -134,6 +134,11 @@ interface LayerParams {
   b2: Float64Array;
 }
 
+interface DecodeCache {
+  length: number;
+  layers: { key: Float64Array; value: Float64Array }[];
+}
+
 interface LayerCache {
   xIn: Float64Array;
   ln1: LnCache;
@@ -463,7 +468,7 @@ export class FoldTransformer {
     }
   }
 
-  private forwardWithCache(inputIds: number[]): {
+  private forwardWithCache(inputIds: number[], prior?: DecodeCache): {
     T: number;
     logits: Float64Array;
     layerCaches: LayerCache[];
@@ -472,7 +477,9 @@ export class FoldTransformer {
     const { nEmbd: D, nHead: H, ffnMult, vocabSize: V, blockSize, activation } = this.config;
     const M = D * ffnMult;
     const T = inputIds.length;
-    if (T === 0 || T > blockSize) {
+    const offset = prior?.length ?? 0;
+    const width = offset + T;
+    if (T === 0 || width > blockSize) {
       throw new Error(`Input length ${T} out of bounds [1, ${blockSize}]`);
     }
     const Dh = D / H;
@@ -484,7 +491,7 @@ export class FoldTransformer {
       const tokOff = tok * D;
       const posOff = t * D;
       for (let d = 0; d < D; d += 1) {
-        x[posOff + d] = this.tokEmb[tokOff + d] + this.posEmb[posOff + d];
+        x[posOff + d] = this.tokEmb[tokOff + d] + this.posEmb[offset * D + posOff + d];
       }
     }
 
@@ -495,20 +502,27 @@ export class FoldTransformer {
       const ln1 = layerNormForward(xIn, lp.ln1G, lp.ln1B, T, D);
 
       const q = linearForward(ln1.out, lp.wq, lp.bq, T, D, D);
-      const k = linearForward(ln1.out, lp.wk, lp.bk, T, D, D);
-      const v = linearForward(ln1.out, lp.wv, lp.bv, T, D, D);
+      let k = linearForward(ln1.out, lp.wk, lp.bk, T, D, D);
+      let v = linearForward(ln1.out, lp.wv, lp.bv, T, D, D);
 
-      const probs = new Float64Array(H * T * T);
+      if (prior) {
+        const layer = prior.layers[l];
+        layer.key.set(k, offset * D);
+        layer.value.set(v, offset * D);
+        k = layer.key;
+        v = layer.value;
+      }
+      const probs = new Float64Array(H * T * width);
       const ctx = new Float64Array(T * D);
 
       for (let h = 0; h < H; h += 1) {
         const hdOff = h * Dh;
-        const pHeadOff = h * T * T;
+        const pHeadOff = h * T * width;
         for (let i = 0; i < T; i += 1) {
           const qOff = i * D + hdOff;
-          const pRowOff = pHeadOff + i * T;
+          const pRowOff = pHeadOff + i * width;
           let maxScore = -Infinity;
-          for (let j = 0; j <= i; j += 1) {
+          for (let j = 0; j <= offset + i; j += 1) {
             const kOff = j * D + hdOff;
             let s = 0;
             for (let d = 0; d < Dh; d += 1) {
@@ -519,17 +533,17 @@ export class FoldTransformer {
             if (s > maxScore) maxScore = s;
           }
           let sumExp = 0;
-          for (let j = 0; j <= i; j += 1) {
+          for (let j = 0; j <= offset + i; j += 1) {
             const e = Math.exp(probs[pRowOff + j] - maxScore);
             probs[pRowOff + j] = e;
             sumExp += e;
           }
           const invSum = 1 / sumExp;
-          for (let j = 0; j <= i; j += 1) {
+          for (let j = 0; j <= offset + i; j += 1) {
             probs[pRowOff + j] *= invSum;
           }
           const cOff = i * D + hdOff;
-          for (let j = 0; j <= i; j += 1) {
+          for (let j = 0; j <= offset + i; j += 1) {
             const p = probs[pRowOff + j];
             const vOff = j * D + hdOff;
             for (let d = 0; d < Dh; d += 1) {
@@ -551,7 +565,7 @@ export class FoldTransformer {
       const xNext = new Float64Array(T * D);
       for (let i = 0; i < T * D; i += 1) xNext[i] = res1[i] + ffnOut[i];
 
-      layerCaches.push({
+      if (!prior) layerCaches.push({
         xIn,
         ln1,
         q,
@@ -905,7 +919,7 @@ export class FoldTransformer {
   generate(
     prompt: string,
     tokenizer: CharTokenizer,
-    options: { maxNewTokens?: number; temperature?: number; topK?: number; seed?: number } = {},
+    options: { maxNewTokens?: number; temperature?: number; topK?: number; seed?: number; stopToken?: string } = {},
   ): GenerationResult {
     const maxNewTokens = options.maxNewTokens ?? 64;
     const temperature = Math.max(0.05, options.temperature ?? 0.75);
@@ -917,9 +931,21 @@ export class FoldTransformer {
     const steps: GenerationStepInfo[] = [];
     const V = this.config.vocabSize;
 
+    // Reuse past keys and values only within this completion. Once the
+    // window slides, learned absolute positions require a fresh prefill.
+    const { blockSize, nEmbd } = this.config;
+    const prior: DecodeCache = {
+      length: 0,
+      layers: this.layers.map(() => ({
+        key: new Float64Array(blockSize * nEmbd),
+        value: new Float64Array(blockSize * nEmbd),
+      })),
+    };
     for (let s = 0; s < maxNewTokens; s += 1) {
-      const context = ids.slice(-this.config.blockSize);
-      const logits = this.forward(context);
+      if (prior.length >= blockSize) prior.length = 0;
+      const context = prior.length ? [ids[ids.length - 1]] : ids.slice(-blockSize);
+      const { logits } = this.forwardWithCache(context, prior);
+      prior.length += context.length;
       const lastOff = (context.length - 1) * V;
 
       const scaled = new Float64Array(V);
@@ -956,6 +982,7 @@ export class FoldTransformer {
         }
       }
 
+      if (chosen.token === options.stopToken) break;
       ids.push(chosen.tokenId);
       generatedIds.push(chosen.tokenId);
       steps.push({

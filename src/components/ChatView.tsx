@@ -16,6 +16,7 @@ export type ChatEngineMode = 'assistant' | 'local';
 export type AssistantSpecialty = 'general' | 'android' | 'web';
 
 interface ChatViewProps {
+  checkedChat: boolean;
   mode: ChatEngineMode;
   onChangeMode: (mode: ChatEngineMode) => void;
   specialty: AssistantSpecialty;
@@ -75,6 +76,7 @@ const SPECIALTY_META: Record<
 };
 
 export function ChatView({
+  checkedChat,
   mode,
   onChangeMode,
   specialty,
@@ -304,7 +306,9 @@ export function ChatView({
                     ? specialty === 'android'
                       ? 'Get complete Compose UI screens, ViewModels, Gradle config, and an interactive phone mockup you can click through live.'
                       : 'Write, reason, debug, plan, or build runnable apps and save the files straight to your GitHub repository.'
-                    : 'Replies come directly from the custom transformer weights you train in the Training tab.'}
+                    : checkedChat
+                      ? 'Ask one short question in English. Chat checks replies against 105 lessons and may retry a similar prompt. Use Playground for raw predictions.'
+                      : 'Replies come directly from the custom transformer weights you train in the Training tab.'}
                 </p>
                 <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-xl w-full">
                   {activeSuggestions.map((q) => (
@@ -333,7 +337,7 @@ export function ChatView({
                           : msg.error
                             ? 'max-w-[92%] bg-red-50 border border-red-200 text-red-800 text-xs'
                             : msg.mode === 'local'
-                              ? 'max-w-[88%] bg-slate-50 border border-slate-200 text-slate-900 font-mono text-[13px] whitespace-pre-wrap'
+                              ? 'max-w-[88%] bg-slate-50 border border-slate-200 text-slate-900 text-sm whitespace-pre-wrap'
                               : 'max-w-[96%] bg-white border border-slate-200 text-slate-900 w-full'
                       }`}
                     >
@@ -364,7 +368,9 @@ export function ChatView({
                         : msg.mode === 'local'
                           ? msg.streaming
                             ? `${modelName} · generating locally…`
-                            : `${modelName} · step ${msg.step ?? step} · temp ${(msg.temperature ?? temperature).toFixed(2)}`
+                            : msg.source
+                              ? `${msg.source} · temp ${(msg.temperature ?? temperature).toFixed(2)}`
+                              : `${modelName} · step ${msg.step ?? step} · temp ${(msg.temperature ?? temperature).toFixed(2)}`
                           : msg.streaming
                             ? 'Fold Assistant · streaming…'
                             : 'Fold Assistant'}

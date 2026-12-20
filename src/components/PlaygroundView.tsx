@@ -148,7 +148,7 @@ export function PlaygroundView({
             <p className="text-xs font-medium text-slate-700 mb-1.5">Output (click a generated token to inspect its probabilities)</p>
             {!generation ? (
               <div className="p-4 border border-dashed border-slate-200 rounded-md bg-slate-50 text-xs text-slate-500">
-                Run Generate Completion to sample characters from the trained model.
+                Run Generate Completion to sample tokens from the trained model.
               </div>
             ) : (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-md font-mono text-sm leading-relaxed">

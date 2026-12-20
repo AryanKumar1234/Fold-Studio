@@ -108,7 +108,7 @@ export function TrainingView({
             ) : (
               <>
                 <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                {step > 0 && step < trainingConfig.maxSteps ? 'Resume Training' : 'Start Training'}
+                {step >= trainingConfig.maxSteps ? 'Continue +100' : step > 0 ? 'Resume Training' : 'Start Training'}
               </>
             )}
           </button>
@@ -278,7 +278,7 @@ export function TrainingView({
               </button>
             </div>
             <pre className="p-3 bg-slate-50 border border-slate-200 rounded-md font-mono text-xs text-slate-800 whitespace-pre-wrap break-words min-h-[96px]">
-              {liveSample || 'Start training to watch character predictions sharpen from random noise into structured text.'}
+              {liveSample || 'Start training to watch token predictions sharpen from random noise into structured text.'}
             </pre>
           </div>
 
