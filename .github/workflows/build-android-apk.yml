@@ -27,10 +27,32 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK (API 35)
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
 
-      - name: Set up Gradle
+          SDKMANAGER="$(find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "${SDKMANAGER}" ]; then
+            echo "cmdline-tools sdkmanager not found under ${SDK_ROOT}"
+            exit 1
+          fi
+
+          # Accept licenses without failing on SIGPIPE from `yes`
+          set +o pipefail
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" --licenses > /dev/null || true
+          set -o pipefail
+
+          "${SDKMANAGER}" --sdk_root="${SDK_ROOT}" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+          echo "sdk.dir=${SDK_ROOT}" > android/local.properties
+
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
@@ -39,12 +61,18 @@ jobs:
         working-directory: android
         env:
           FOLD_APP_URL: ${{ github.event.inputs.app_url || vars.FOLD_APP_URL || 'https://ais-pre-gaypdmf35yh5sowyvzodrg-1026693707539.asia-northeast1.run.app' }}
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Rename APK artifact
+      - name: Verify and stage APK artifact
         run: |
           mkdir -p dist-apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/Fold-AI-Studio.apk
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "${APK_PATH}" ]; then
+            echo "Expected APK not found at ${APK_PATH}"
+            exit 1
+          fi
+          cp "${APK_PATH}" dist-apk/Fold-AI-Studio.apk
+          ls -lh dist-apk/Fold-AI-Studio.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
