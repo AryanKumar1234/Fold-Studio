@@ -213,11 +213,24 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager --install 'emulator' 'platform-tools' "$image" > /dev/null
-          avdmanager create avd -n studio -k "$image" --device pixel_5 <<< no
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force -n studio -k "$image" --device pixel_5 -p "$ANDROID_AVD_HOME/studio.avd" <<< no
+          test -s "$ANDROID_AVD_HOME/studio.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/studio.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/studio.ini"
+          emulator -list-avds | grep -x studio
+          adb start-server
           emulator -avd studio -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 > emulator.log 2>&1 &
+          pid=$!
           trap 'adb emu kill || true' EXIT
-          timeout 180 adb wait-for-device || { tail -60 emulator.log; exit 1; }
+          for i in {1..60}; do
+            kill -0 "$pid" || { tail -60 emulator.log; exit 1; }
+            if adb devices | grep -q emulator; then break; fi
+            sleep 1
+          done
+          timeout 60 adb wait-for-device || { tail -60 emulator.log; exit 1; }
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell wm dismiss-keyguard
           adb shell input keyevent 82
           adb shell getprop ro.product.cpu.abilist
           adb install Fold-AI-Studio-Offline.apk
