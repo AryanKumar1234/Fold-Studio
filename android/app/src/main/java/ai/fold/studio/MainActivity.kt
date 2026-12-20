@@ -119,7 +119,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        qwen = QwenBridge(filesDir)
+        qwen = QwenBridge(filesDir, assets)
         qwen.attach(webView)
         // Keep the whole WebView inside the usable window, including when the IME opens.
         val viewport = FrameLayout(this).apply { addView(webView) }
