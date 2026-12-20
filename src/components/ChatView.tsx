@@ -352,6 +352,8 @@ export function ChatView({
                         ) : (
                           <span className="text-xs text-slate-400">Thinking…</span>
                         )
+                      ) : msg.role === 'assistant' && msg.mode === 'local' && msg.streaming && !msg.content ? (
+                        <span className="text-xs text-slate-500">Generating locally on-device…</span>
                       ) : (
                         msg.content
                       )}
@@ -360,7 +362,9 @@ export function ChatView({
                       {msg.role === 'user'
                         ? 'You'
                         : msg.mode === 'local'
-                          ? `${modelName} · step ${msg.step ?? step} · temp ${(msg.temperature ?? temperature).toFixed(2)}`
+                          ? msg.streaming
+                            ? `${modelName} · generating locally…`
+                            : `${modelName} · step ${msg.step ?? step} · temp ${(msg.temperature ?? temperature).toFixed(2)}`
                           : msg.streaming
                             ? 'Fold Assistant · streaming…'
                             : 'Fold Assistant'}

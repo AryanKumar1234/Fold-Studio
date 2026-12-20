@@ -8,10 +8,10 @@ export const DATASET_PRESETS: DatasetPreset[] = [
     description: 'Compact structured prompt-response pairs about architecture, gradients, and folding state.',
     samplePrompt: 'Q: How does attention ',
     text: `Q: Hi
-A: Hello! I am Fold Core Nano running locally and offline right inside your app.
+A: Hello! I am Fold Core 1M running locally and offline right inside your app.
 
 Q: Who are you?
-A: I am Fold Core Nano, a neural transformer trained from scratch in TypeScript.
+A: I am Fold Core 1M, a 1-million-parameter transformer trained from scratch in TypeScript.
 
 Q: How does attention work?
 A: Attention scores queries against keys, masks future tokens, applies softmax, and blends values.
@@ -62,7 +62,7 @@ Q: How do I store data offline on Android?
 A: Use Room with a Repository layer for structured SQLite data, or DataStore for small preferences.
 
 Q: Can you run offline?
-A: Yes. Fold Core Nano weights are bundled locally inside the app and need no internet connection.
+A: Yes. Fold Core 1M weights are bundled locally inside the app and need no internet connection.
 `.trim(),
   },
   {

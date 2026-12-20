@@ -20,6 +20,7 @@ export function generateModelBundle(
   trainingConfig: TrainingConfig,
   tokenizer: CharTokenizer,
   checkpoint: CheckpointData,
+  binaryWeightsInfo?: { url: string; bytes: number },
 ): GeneratedFile[] {
   const baseDir = sanitizeFolderPath(folder);
   const paramInfo = calculateParameterBreakdown(modelConfig);
@@ -37,6 +38,7 @@ export function generateModelBundle(
       tokensSeen: checkpoint.tokensSeen,
       lastTrainLoss: checkpoint.lastTrainLoss,
       lastValLoss: checkpoint.lastValLoss,
+      ...(binaryWeightsInfo ? { binaryWeights: binaryWeightsInfo } : {}),
     },
     null,
     2,
@@ -329,6 +331,10 @@ if __name__ == "__main__":
     print(f"Loaded {cfg['name']} with {params:,} parameters")
 `;
 
+  const weightsLabel = binaryWeightsInfo
+    ? `Binary Float32Array weights at \`public${binaryWeightsInfo.url}\` (${(binaryWeightsInfo.bytes / (1024 * 1024)).toFixed(2)} MB)`
+    : `Trained weights checkpoint (${checkpoint.tokensSeen.toLocaleString()} tokens seen)`;
+
   const readme = `# ${modelConfig.name}
 
 Built from scratch inside **Fold AI Studio** with zero external ML dependencies in TypeScript, plus a matching PyTorch architecture definition.
@@ -357,7 +363,7 @@ Built from scratch inside **Fold AI Studio** with zero external ML dependencies 
 - \`train.ts\` — CLI script to run inference against \`weights.json\`
 - \`model.py\` — Matching PyTorch module definition
 - \`config.json\` — Architecture and training hyperparameters
-- \`weights.json\` — Trained weights checkpoint (${checkpoint.tokensSeen.toLocaleString()} tokens seen)
+- \`weights.json\` — ${weightsLabel}
 
 ## Quick Start
 
@@ -365,6 +371,25 @@ Built from scratch inside **Fold AI Studio** with zero external ML dependencies 
 npx tsx ${baseDir}/train.ts "Your prompt here"
 \`\`\`
 `;
+
+  const weightsContent = binaryWeightsInfo
+    ? JSON.stringify(
+        {
+          format: 'fold-ai-binary-ref-v1',
+          weightsUrl: binaryWeightsInfo.url,
+          publicPath: `public${binaryWeightsInfo.url}`,
+          bytes: binaryWeightsInfo.bytes,
+          dtype: 'float32-le',
+          parameterCount: paramInfo.total,
+          step: checkpoint.step,
+          tokensSeen: checkpoint.tokensSeen,
+          lastTrainLoss: checkpoint.lastTrainLoss,
+          lastValLoss: checkpoint.lastValLoss,
+        },
+        null,
+        2,
+      )
+    : JSON.stringify(checkpoint, null, 2);
 
   return [
     {
@@ -406,8 +431,10 @@ npx tsx ${baseDir}/train.ts "Your prompt here"
     {
       path: `${baseDir}/weights.json`,
       language: 'json',
-      description: `Trained checkpoint (${checkpoint.step} steps)`,
-      content: JSON.stringify(checkpoint, null, 2),
+      description: binaryWeightsInfo
+        ? `Binary checkpoint manifest (${(binaryWeightsInfo.bytes / (1024 * 1024)).toFixed(2)} MB Float32)`
+        : `Trained checkpoint (${checkpoint.step} steps)`,
+      content: weightsContent,
     },
   ];
 }

@@ -11,10 +11,11 @@ interface ArchitectureViewProps {
   onRebuildModel: () => void;
 }
 
-const EMBD_OPTIONS = [16, 24, 32, 48, 64];
+const EMBD_OPTIONS = [32, 48, 64, 128, 160];
 const HEAD_OPTIONS = [1, 2, 4, 8];
-const LAYER_OPTIONS = [1, 2, 3, 4];
+const LAYER_OPTIONS = [1, 2, 3, 4, 6];
 const BLOCK_OPTIONS = [16, 24, 32, 48, 64];
+const FFN_OPTIONS = [2, 3, 4];
 
 export function ArchitectureView({
   modelConfig,
@@ -170,6 +171,28 @@ export function ArchitectureView({
                       }`}
                     >
                       {val}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="block text-xs font-medium text-slate-700 mb-2">
+                  FFN Expansion (hidden = {modelConfig.nEmbd * modelConfig.ffnMult})
+                </span>
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+                  {FFN_OPTIONS.map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => onChangeModelConfig({ ffnMult: val })}
+                      className={`flex-1 py-1.5 text-xs font-mono font-medium rounded transition-colors cursor-pointer ${
+                        modelConfig.ffnMult === val
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {val}×
                     </button>
                   ))}
                 </div>

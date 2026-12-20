@@ -13,7 +13,7 @@ import { DATASET_PRESETS, splitTrainVal } from './ml/datasets';
 import { CharTokenizer } from './ml/tokenizer';
 import { FoldTransformer, createSeededRng, slugifyModelName } from './ml/transformer';
 import { generateModelBundle } from './ml/codegen';
-import { PRETRAINED_BUNDLE } from './ml/pretrained';
+import { PRETRAINED_META, fetchPretrainedWeights } from './ml/pretrained';
 import { TrainingView } from './components/TrainingView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { DatasetView } from './components/DatasetView';
@@ -36,12 +36,12 @@ type NavTab = 'training' | 'chat' | 'architecture' | 'dataset' | 'playground' | 
 const DEFAULT_PRESET = DATASET_PRESETS[0];
 
 const DEFAULT_TRAINING_CONFIG: TrainingConfig = {
-  ...PRETRAINED_BUNDLE.checkpoint.trainingConfig,
+  ...PRETRAINED_META.trainingConfig,
 };
 
 function makeInitialModelConfig(vocabSize: number): ModelConfig {
   return {
-    ...PRETRAINED_BUNDLE.checkpoint.modelConfig,
+    ...PRETRAINED_META.modelConfig,
     vocabSize,
   };
 }
@@ -62,7 +62,7 @@ export default function App() {
   const [presetId, setPresetId] = useState<string>(DEFAULT_PRESET.id);
   const [corpus, setCorpus] = useState<string>(() => {
     try {
-      return window.localStorage.getItem('fold_studio_corpus_v2') || DEFAULT_PRESET.text;
+      return window.localStorage.getItem('fold_studio_corpus_v3') || DEFAULT_PRESET.text;
     } catch {
       return DEFAULT_PRESET.text;
     }
@@ -78,29 +78,34 @@ export default function App() {
     makeInitialModelConfig(CharTokenizer.fromCorpus(corpus).vocabSize),
   );
   const [trainingConfig, setTrainingConfig] = useState<TrainingConfig>(DEFAULT_TRAINING_CONFIG);
-  const [targetFolder, setTargetFolder] = useState<string>('models/fold-core-nano');
+  const [targetFolder, setTargetFolder] = useState<string>('models/fold-core-1m');
 
-  const usePretrained = corpus === DEFAULT_PRESET.text &&
-    tokenizer.vocabSize === PRETRAINED_BUNDLE.checkpoint.modelConfig.vocabSize;
+  const initialUsePretrained =
+    corpus === DEFAULT_PRESET.text &&
+    tokenizer.vocabSize === PRETRAINED_META.modelConfig.vocabSize;
 
   const modelRef = useRef<FoldTransformer>(
-    usePretrained
-      ? FoldTransformer.fromCheckpoint(PRETRAINED_BUNDLE.checkpoint)
-      : new FoldTransformer(makeInitialModelConfig(tokenizer.vocabSize)),
+    new FoldTransformer(makeInitialModelConfig(tokenizer.vocabSize)),
   );
+  const pretrainedLoadedRef = useRef(false);
   const rngRef = useRef<() => number>(createSeededRng(2026));
   const timerRef = useRef<number | null>(null);
   const isTrainingRef = useRef(false);
 
+  const [isLoadingWeights, setIsLoadingWeights] = useState(initialUsePretrained);
   const [isTraining, setIsTraining] = useState(false);
-  const [step, setStep] = useState(() => modelRef.current.step);
-  const [tokensSeen, setTokensSeen] = useState(() => modelRef.current.tokensSeen);
-  const [lastTrainLoss, setLastTrainLoss] = useState<number | null>(() => modelRef.current.lastTrainLoss);
-  const [lastValLoss, setLastValLoss] = useState<number | null>(() => modelRef.current.lastValLoss);
-  const [history, setHistory] = useState<TrainingStepMetric[]>(() =>
-    usePretrained ? PRETRAINED_BUNDLE.history : [],
+  const [step, setStep] = useState(() => (initialUsePretrained ? PRETRAINED_META.step : 0));
+  const [tokensSeen, setTokensSeen] = useState(() => (initialUsePretrained ? PRETRAINED_META.tokensSeen : 0));
+  const [lastTrainLoss, setLastTrainLoss] = useState<number | null>(() =>
+    initialUsePretrained ? PRETRAINED_META.lastTrainLoss : null,
   );
-  const [liveSample, setLiveSample] = useState(() => (usePretrained ? PRETRAINED_BUNDLE.sample : ''));
+  const [lastValLoss, setLastValLoss] = useState<number | null>(() =>
+    initialUsePretrained ? PRETRAINED_META.lastValLoss : null,
+  );
+  const [history, setHistory] = useState<TrainingStepMetric[]>(() =>
+    initialUsePretrained ? PRETRAINED_META.history : [],
+  );
+  const [liveSample, setLiveSample] = useState(() => (initialUsePretrained ? PRETRAINED_META.sample : ''));
   const [weightStats, setWeightStats] = useState(() => modelRef.current.exportWeightStats());
 
   const [prompt, setPrompt] = useState(DEFAULT_PRESET.samplePrompt);
@@ -127,16 +132,55 @@ export default function App() {
   const [localChatMessages, setLocalChatMessages] = useState<ChatMessage[]>([]);
   const [chatTemperature, setChatTemperature] = useState(0.25);
   const [isAssistantStreaming, setIsAssistantStreaming] = useState(false);
+  const [isLocalGenerating, setIsLocalGenerating] = useState(false);
   const [savedBuildFiles, setSavedBuildFiles] = useState<GeneratedFile[]>([]);
 
   // Persist corpus edits locally
   useEffect(() => {
     try {
-      window.localStorage.setItem('fold_studio_corpus_v2', corpus);
+      window.localStorage.setItem('fold_studio_corpus_v3', corpus);
     } catch {
       // Ignore storage quota errors
     }
   }, [corpus]);
+
+  // Stream-load binary pre-trained Fold Core 1M weights into memory
+  useEffect(() => {
+    if (!initialUsePretrained || pretrainedLoadedRef.current) return;
+    let cancelled = false;
+    setIsLoadingWeights(true);
+    fetchPretrainedWeights(PRETRAINED_META.weightsUrl)
+      .then((weights) => {
+        if (cancelled) return;
+        const m = modelRef.current;
+        if (m.parameterCount !== weights.length) return;
+        m.loadWeightsBinary(weights);
+        m.step = PRETRAINED_META.step;
+        m.tokensSeen = PRETRAINED_META.tokensSeen;
+        m.lastTrainLoss = PRETRAINED_META.lastTrainLoss;
+        m.lastValLoss = PRETRAINED_META.lastValLoss;
+        pretrainedLoadedRef.current = true;
+        setStep(m.step);
+        setTokensSeen(m.tokensSeen);
+        setLastTrainLoss(m.lastTrainLoss);
+        setLastValLoss(m.lastValLoss);
+        setHistory(PRETRAINED_META.history);
+        setLiveSample(PRETRAINED_META.sample);
+        setWeightStats(m.exportWeightStats());
+        setAttention(m.inspectAttention(prompt, tokenizer));
+        setBundleVersion((v) => v + 1);
+      })
+      .catch(() => {
+        // Leave freshly initialized model usable offline if binary file is missing
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingWeights(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Keep modelConfig.vocabSize synced when corpus changes
   useEffect(() => {
@@ -229,9 +273,11 @@ export default function App() {
     [modelConfig, prompt, stopLoop, tokenizer],
   );
 
-  // Initialize initial attention view once
+  // Initialize initial attention view once when not waiting for pre-trained binary weights
   useEffect(() => {
-    setAttention(modelRef.current.inspectAttention(prompt, tokenizer));
+    if (!initialUsePretrained) {
+      setAttention(modelRef.current.inspectAttention(prompt, tokenizer));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -351,29 +397,45 @@ export default function App() {
     if (chatMode === 'local') {
       const isQaDataset = presetId === 'fold-logic' || corpus.includes('Q: ');
       const formattedPrompt = isQaDataset ? `Q: ${text}\nA: ` : text;
-      const res = modelRef.current.generate(formattedPrompt, tokenizer, {
-        maxNewTokens: 112,
-        temperature: chatTemperature,
-        topK: 4,
-        seed: 42,
-      });
+      const replyId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setLocalChatMessages((prev) => [
+        ...prev,
+        userMsg,
+        { id: replyId, role: 'assistant', content: '', mode: 'local', streaming: true },
+      ]);
+      setIsLocalGenerating(true);
 
-      let reply = res.completion;
-      if (isQaDataset) {
-        const stopIdx = reply.search(/\n\s*\n|\nQ:/);
-        if (stopIdx > 0) reply = reply.slice(0, stopIdx);
-      }
-      const cleanedReply = reply.trim() || '(empty response — try training a few more steps)';
-
-      const assistantMsg: ChatMessage = {
-        id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        role: 'assistant',
-        content: cleanedReply,
-        mode: 'local',
-        step: modelRef.current.step,
-        temperature: chatTemperature,
-      };
-      setLocalChatMessages((prev) => [...prev, userMsg, assistantMsg]);
+      window.setTimeout(() => {
+        try {
+          const res = modelRef.current.generate(formattedPrompt, tokenizer, {
+            maxNewTokens: 64,
+            temperature: chatTemperature,
+            topK: 3,
+            seed: 42,
+          });
+          let reply = res.completion;
+          if (isQaDataset) {
+            const stopIdx = reply.search(/\n\s*\n|\nQ:/);
+            if (stopIdx > 0) reply = reply.slice(0, stopIdx);
+          }
+          const cleanedReply = reply.trim() || '(empty response — try training a few more steps)';
+          setLocalChatMessages((prev) =>
+            prev.map((m) =>
+              m.id === replyId
+                ? {
+                    ...m,
+                    content: cleanedReply,
+                    streaming: false,
+                    step: modelRef.current.step,
+                    temperature: chatTemperature,
+                  }
+                : m,
+            ),
+          );
+        } finally {
+          setIsLocalGenerating(false);
+        }
+      }, 20);
       return;
     }
 
@@ -480,8 +542,26 @@ export default function App() {
 
   const generatedFiles = useMemo(() => {
     if (activeTab !== 'repository') return [];
-    const ckpt = modelRef.current.exportCheckpoint(trainingConfig, tokenizer);
-    const modelFiles = generateModelBundle(targetFolder, modelRef.current.config, trainingConfig, tokenizer, ckpt);
+    const m = modelRef.current;
+    const isLarge = m.parameterCount > 200_000;
+    const ckpt = isLarge
+      ? {
+          format: 'fold-ai-checkpoint-v1' as const,
+          createdAt: new Date().toISOString(),
+          modelConfig: { ...m.config },
+          trainingConfig: { ...trainingConfig },
+          tokenizer: tokenizer.toJSON(),
+          step: m.step,
+          tokensSeen: m.tokensSeen,
+          lastTrainLoss: m.lastTrainLoss,
+          lastValLoss: m.lastValLoss,
+          weights: {},
+        }
+      : m.exportCheckpoint(trainingConfig, tokenizer);
+    const binaryInfo = isLarge
+      ? { url: PRETRAINED_META.weightsUrl, bytes: m.parameterCount * 4 }
+      : undefined;
+    const modelFiles = generateModelBundle(targetFolder, m.config, trainingConfig, tokenizer, ckpt, binaryInfo);
     const merged = [...modelFiles];
     for (const bf of savedBuildFiles) {
       if (!merged.some((f) => f.path === bf.path)) merged.push(bf);
@@ -643,6 +723,7 @@ export default function App() {
                 setActiveTab('playground');
               }}
               onOpenRepo={() => setActiveTab('repository')}
+              isLoadingWeights={isLoadingWeights}
             />
           )}
 
@@ -680,7 +761,7 @@ export default function App() {
               savedBuildCount={savedBuildFiles.length}
               onOpenRepo={() => setActiveTab('repository')}
               isTraining={isTraining}
-              isResponding={chatMode === 'assistant' && isAssistantStreaming}
+              isResponding={chatMode === 'assistant' ? isAssistantStreaming : isLocalGenerating}
             />
           )}
 
@@ -735,6 +816,7 @@ export default function App() {
               onChangeTargetFolder={setTargetFolder}
               generatedFiles={generatedFiles}
               modelName={modelConfig.name}
+              parameterCount={modelRef.current.parameterCount}
               step={step}
               onAuthChanged={handleAuthChanged}
             />

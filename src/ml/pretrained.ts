@@ -1,11 +1,31 @@
-import rawBundle from './pretrained-checkpoint.json';
-import type { CheckpointData, TrainingStepMetric } from './types';
+import rawMeta from './pretrained-meta.json';
+import type { ModelConfig, TrainingConfig, TrainingStepMetric } from './types';
 
-export interface PretrainedBundle {
+export interface PretrainedMeta {
   presetId: string;
+  weightsUrl: string;
+  bytes: number;
+  parameterCount: number;
   sample: string;
-  checkpoint: CheckpointData;
+  modelConfig: ModelConfig;
+  trainingConfig: TrainingConfig;
+  tokenizer: {
+    chars: string[];
+  };
+  step: number;
+  tokensSeen: number;
+  lastTrainLoss: number | null;
+  lastValLoss: number | null;
   history: TrainingStepMetric[];
 }
 
-export const PRETRAINED_BUNDLE = rawBundle as unknown as PretrainedBundle;
+export const PRETRAINED_META = rawMeta as unknown as PretrainedMeta;
+
+export async function fetchPretrainedWeights(url: string): Promise<Float32Array> {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Failed to load model weights (${res.status}) from ${url}`);
+  }
+  const buffer = await res.arrayBuffer();
+  return new Float32Array(buffer);
+}

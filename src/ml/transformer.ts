@@ -1042,6 +1042,34 @@ export class FoldTransformer {
     };
   }
 
+  exportWeightsBinary(): Float32Array {
+    const out = new Float32Array(this.parameterCount);
+    let offset = 0;
+    for (const entry of this.paramEntries) {
+      const a = entry.array;
+      for (let i = 0; i < a.length; i += 1) {
+        out[offset + i] = a[i];
+      }
+      offset += a.length;
+    }
+    return out;
+  }
+
+  loadWeightsBinary(values: Float32Array): void {
+    const expected = this.parameterCount;
+    if (values.length !== expected) {
+      throw new Error(`Binary weight length mismatch: got ${values.length}, expected ${expected}`);
+    }
+    let offset = 0;
+    for (const entry of this.paramEntries) {
+      const a = entry.array;
+      for (let i = 0; i < a.length; i += 1) {
+        a[i] = values[offset + i];
+      }
+      offset += a.length;
+    }
+  }
+
   static fromCheckpoint(data: CheckpointData): FoldTransformer {
     const model = new FoldTransformer(data.modelConfig);
     model.step = data.step;

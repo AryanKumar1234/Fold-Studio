@@ -1,8 +1,8 @@
 # Fold AI Studio — Offline Android APK
 
-This folder packages **Fold AI Studio** and the pre-trained **Fold Core Nano** neural transformer (46,043 weights trained from scratch) directly inside the `.apk` (`ai.fold.studio`) using `WebViewAssetLoader`.
+This folder packages **Fold AI Studio** and the pre-trained **Fold Core 1M** neural transformer (1,058,619+ weights trained from scratch, bundled as `models/fold-core-1m.bin`) directly inside the `.apk` (`ai.fold.studio`) using `WebViewAssetLoader`.
 
-It opens, trains, inspects attention/gradients, and chats with **Fold Core Nano** **100% offline** in airplane mode with zero server or internet required.
+It opens, trains, inspects attention/gradients, and chats with **Fold Core 1M** **100% offline** in airplane mode with zero server or internet required.
 
 ## Automatic APK Build via GitHub Actions
 

@@ -22,6 +22,7 @@ interface TrainingViewProps {
   onChangeTrainingConfig: (patch: Partial<TrainingConfig>) => void;
   onOpenPlayground: () => void;
   onOpenRepo: () => void;
+  isLoadingWeights?: boolean;
 }
 
 export function TrainingView({
@@ -44,6 +45,7 @@ export function TrainingView({
   onChangeTrainingConfig,
   onOpenPlayground,
   onOpenRepo,
+  isLoadingWeights = false,
 }: TrainingViewProps) {
   const maxHist = Math.max(...weightStats.histogram, 1);
   const progressPct = Math.min(100, Math.round((step / Math.max(1, trainingConfig.maxSteps)) * 100));
@@ -58,6 +60,7 @@ export function TrainingView({
           </h1>
           <p className="text-sm text-slate-500 mt-1">
             {modelConfig.nLayers} layers · {modelConfig.nHead} heads · width {modelConfig.nEmbd} · {modelConfig.activation.toUpperCase()} · {datasetName}
+            {isLoadingWeights ? ' · Loading binary weights…' : ''}
           </p>
         </div>
 
@@ -252,7 +255,7 @@ export function TrainingView({
                 id="quick-steps"
                 type="range"
                 min={40}
-                max={600}
+                max={Math.max(600, trainingConfig.maxSteps)}
                 step={20}
                 value={trainingConfig.maxSteps}
                 onChange={(e) => onChangeTrainingConfig({ maxSteps: Number(e.target.value) })}

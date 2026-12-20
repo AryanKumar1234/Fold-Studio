@@ -188,3 +188,26 @@ test('sanitizeFolderPath blocks traversal and codegen outputs complete 7-file bu
   assert.ok(files.some((f) => f.path.endsWith('/model.py')));
   assert.ok(files.some((f) => f.path.endsWith('/weights.json')));
 });
+
+test('binary Float32Array weight export/load round-trip preserves logits and checks size', () => {
+  const tok = CharTokenizer.fromCorpus('fold core 1m');
+  const cfg = makeTinyConfig('gelu', tok.vocabSize);
+  const model = new FoldTransformer(cfg);
+  const ids = tok.encode('fold').slice(0, cfg.blockSize);
+  const before = model.forward(ids);
+
+  const bin = model.exportWeightsBinary();
+  assert.equal(bin.length, model.parameterCount);
+
+  const restored = new FoldTransformer(cfg);
+  restored.loadWeightsBinary(bin);
+  const after = restored.forward(ids);
+
+  assert.equal(before.length, after.length);
+  for (let i = 0; i < before.length; i += 1) {
+    assert.ok(Math.abs(before[i] - after[i]) < 1e-4);
+  }
+
+  assert.throws(() => restored.loadWeightsBinary(new Float32Array(bin.length - 1)));
+});
+

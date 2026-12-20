@@ -17,7 +17,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'Fold AI Studio',
           short_name: 'Fold AI',
-          description: 'Build, train, and chat with Fold Core Nano and Fold Assistant on desktop or Android.',
+          description: 'Build, train, and chat with Fold Core 1M and Fold Assistant on desktop or Android.',
           theme_color: '#0f172a',
           background_color: '#ffffff',
           display: 'standalone',
@@ -45,7 +45,8 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,bin}'],
+          maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
           runtimeCaching: [
             {

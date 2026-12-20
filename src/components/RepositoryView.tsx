@@ -61,6 +61,7 @@ interface RepositoryViewProps {
   onChangeTargetFolder: (folder: string) => void;
   generatedFiles: GeneratedFile[];
   modelName: string;
+  parameterCount: number;
   step: number;
   onAuthChanged: (connected: boolean, login: string | null) => void;
 }
@@ -70,6 +71,7 @@ export function RepositoryView({
   onChangeTargetFolder,
   generatedFiles,
   modelName,
+  parameterCount,
   step,
   onAuthChanged,
 }: RepositoryViewProps) {
@@ -427,7 +429,7 @@ export function RepositoryView({
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-slate-900">Offline Android APK Build Included</h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Syncing to GitHub runs <code className="font-mono text-slate-900">.github/workflows/build-android-apk.yml</code>, bundling this web app and the pre-trained <code className="font-mono text-slate-900">Fold Core Nano</code> weights directly inside <code className="font-mono text-slate-900">Fold-AI-Studio-Offline.apk</code> so it trains and chats 100% offline.
+            Syncing to GitHub runs <code className="font-mono text-slate-900">.github/workflows/build-android-apk.yml</code>, bundling this web app and the pre-trained <code className="font-mono text-slate-900">Fold Core 1M</code> binary weights (<code className="font-mono text-slate-900">models/fold-core-1m.bin</code>, {parameterCount.toLocaleString()} params) directly inside <code className="font-mono text-slate-900">Fold-AI-Studio-Offline.apk</code> so it trains and chats 100% offline.
           </p>
         </div>
       </div>
