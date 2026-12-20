@@ -1,0 +1,6 @@
+{
+  "name": "Fold AI Studio",
+  "description": "Connect your Fold AI GitHub repository, design and train a custom neural transformer from scratch in the browser, inspect attention and gradients, and push the new model alongside existing repository files.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
