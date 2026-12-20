@@ -41,16 +41,8 @@ const DEFAULT_TRAINING_CONFIG: TrainingConfig = {
 
 function makeInitialModelConfig(vocabSize: number): ModelConfig {
   return {
-    name: 'Fold Core Nano',
-    slug: 'fold-core-nano',
+    ...PRETRAINED_BUNDLE.checkpoint.modelConfig,
     vocabSize,
-    blockSize: 32,
-    nLayers: 2,
-    nHead: 4,
-    nEmbd: 32,
-    ffnMult: 2,
-    activation: 'gelu',
-    seed: 2026,
   };
 }
 
@@ -70,7 +62,7 @@ export default function App() {
   const [presetId, setPresetId] = useState<string>(DEFAULT_PRESET.id);
   const [corpus, setCorpus] = useState<string>(() => {
     try {
-      return window.localStorage.getItem('fold_studio_corpus') || DEFAULT_PRESET.text;
+      return window.localStorage.getItem('fold_studio_corpus_v2') || DEFAULT_PRESET.text;
     } catch {
       return DEFAULT_PRESET.text;
     }
@@ -121,18 +113,26 @@ export default function App() {
   const [ghConnected, setGhConnected] = useState(false);
   const [ghLogin, setGhLogin] = useState<string | null>(null);
   const [bundleVersion, setBundleVersion] = useState(0);
-  const [chatMode, setChatMode] = useState<ChatEngineMode>('assistant');
+  const [chatMode, setChatMode] = useState<ChatEngineMode>(() => {
+    if (typeof window !== 'undefined' && window.location.hostname === 'appassets.androidplatform.net') {
+      return 'local';
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return 'local';
+    }
+    return 'assistant';
+  });
   const [assistantSpecialty, setAssistantSpecialty] = useState<AssistantSpecialty>('android');
   const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
   const [localChatMessages, setLocalChatMessages] = useState<ChatMessage[]>([]);
-  const [chatTemperature, setChatTemperature] = useState(0.65);
+  const [chatTemperature, setChatTemperature] = useState(0.25);
   const [isAssistantStreaming, setIsAssistantStreaming] = useState(false);
   const [savedBuildFiles, setSavedBuildFiles] = useState<GeneratedFile[]>([]);
 
   // Persist corpus edits locally
   useEffect(() => {
     try {
-      window.localStorage.setItem('fold_studio_corpus', corpus);
+      window.localStorage.setItem('fold_studio_corpus_v2', corpus);
     } catch {
       // Ignore storage quota errors
     }
@@ -352,10 +352,10 @@ export default function App() {
       const isQaDataset = presetId === 'fold-logic' || corpus.includes('Q: ');
       const formattedPrompt = isQaDataset ? `Q: ${text}\nA: ` : text;
       const res = modelRef.current.generate(formattedPrompt, tokenizer, {
-        maxNewTokens: 96,
+        maxNewTokens: 112,
         temperature: chatTemperature,
-        topK: 8,
-        seed: Date.now(),
+        topK: 4,
+        seed: 42,
       });
 
       let reply = res.completion;
@@ -666,7 +666,7 @@ export default function App() {
                     ? ['Bright signals ', 'The morning matrix ', 'No borrowed engine ']
                     : presetId === 'kotlin-compose'
                       ? ['@Composable\nfun ', 'data class HomeUiState', 'class HomeViewModel']
-                      : ['How does attention work?', 'Why use layer norm?', 'What does AdamW update?']
+                      : ['Who are you?', 'How do I build an Android screen?', 'Can you run offline?', 'How does attention work?']
               }
               onSendMessage={(msg) => {
                 void handleSendChatMessage(msg);

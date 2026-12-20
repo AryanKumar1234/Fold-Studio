@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -622,9 +623,11 @@ app.post('/api/assistant/chat', async (req, res) => {
 
 async function startServer() {
   const port = Number(process.env['PORT'] || 3000);
+  const httpServer = http.createServer(app);
   if (process.env['NODE_ENV'] !== 'production') {
+    const hmrConfig = process.env['DISABLE_HMR'] === 'true' ? false : { server: httpServer };
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: hmrConfig },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -635,7 +638,7 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Fold AI Studio listening on http://0.0.0.0:${port}`);
   });
 }

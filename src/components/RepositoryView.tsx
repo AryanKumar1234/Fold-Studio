@@ -425,9 +425,9 @@ export function RepositoryView({
       {/* Android APK Auto-Build Info */}
       <div className="border border-slate-200 rounded-lg bg-white p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900">Android APK Build Included</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Offline Android APK Build Included</h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Syncing this app to GitHub includes <code className="font-mono text-slate-900">android/</code> and <code className="font-mono text-slate-900">.github/workflows/build-android-apk.yml</code>, which compiles and uploads <code className="font-mono text-slate-900">Fold-AI-Studio.apk</code> under the Actions tab with zero API keys inside the APK.
+            Syncing to GitHub runs <code className="font-mono text-slate-900">.github/workflows/build-android-apk.yml</code>, bundling this web app and the pre-trained <code className="font-mono text-slate-900">Fold Core Nano</code> weights directly inside <code className="font-mono text-slate-900">Fold-AI-Studio-Offline.apk</code> so it trains and chats 100% offline.
           </p>
         </div>
       </div>

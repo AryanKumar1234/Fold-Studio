@@ -7,7 +7,13 @@ export const DATASET_PRESETS: DatasetPreset[] = [
     domain: 'Reasoning',
     description: 'Compact structured prompt-response pairs about architecture, gradients, and folding state.',
     samplePrompt: 'Q: How does attention ',
-    text: `Q: How does attention work?
+    text: `Q: Hi
+A: Hello! I am Fold Core Nano running locally and offline right inside your app.
+
+Q: Who are you?
+A: I am Fold Core Nano, a neural transformer trained from scratch in TypeScript.
+
+Q: How does attention work?
 A: Attention scores queries against keys, masks future tokens, applies softmax, and blends values.
 
 Q: Why use layer norm?
@@ -42,6 +48,21 @@ A: The tokenizer maps each character to an integer index that looks up a learned
 
 Q: What happens after training?
 A: Export weights and config to JSON, load them into the runner, and deploy beside existing code.
+
+Q: How do I build an Android screen?
+A: Use Kotlin with @Composable functions, Material 3 components, and a ViewModel holding StateFlow.
+
+Q: What is Jetpack Compose?
+A: Jetpack Compose is Android's declarative UI toolkit where screens react automatically to state updates.
+
+Q: How does StateFlow work?
+A: StateFlow holds the latest UI state in a ViewModel and emits updates safely to Compose screens.
+
+Q: How do I store data offline on Android?
+A: Use Room with a Repository layer for structured SQLite data, or DataStore for small preferences.
+
+Q: Can you run offline?
+A: Yes. Fold Core Nano weights are bundled locally inside the app and need no internet connection.
 `.trim(),
   },
   {
