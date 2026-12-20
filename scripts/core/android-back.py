@@ -18,8 +18,15 @@ def find(label):
         time.sleep(.5)
         if 'dumped' not in shell('uiautomator','dump','/sdcard/view.xml'):
             continue
-        nodes = [n.attrib for n in ET.fromstring(shell('cat','/sdcard/view.xml')).iter('node')
-                 if n.get('package') == 'ai.fold.studio']
+        tree = [n.attrib for n in ET.fromstring(shell('cat','/sdcard/view.xml')).iter('node')]
+        # Allow a slow emulator launcher to finish booting. Never dismiss an app failure.
+        if any('Pixel Launcher' in n['text'] and 'responding' in n['text'] for n in tree):
+            wait = next((n for n in tree if n['text']=='Wait'),None)
+            if wait:
+                x,y,x2,y2 = map(int,re.findall(r'\d+',wait['bounds']))
+                shell('input','tap',str((x+x2)//2),str((y+y2)//2))
+                continue
+        nodes = [n for n in tree if n['package']=='ai.fold.studio']
         for node in nodes:
             if label in (node['content-desc'],node['text']):
                 return node
@@ -57,8 +64,9 @@ try:
     back()
     find('Choose or install a model')
     print('Physical Back dismissed model picker and drawer')
-    tap('Message input')
-    shell('input','text','Hi')
+    # WebView exposes starter labels even when the empty textarea has no label in UIAutomator.
+    tap('What is Python?')
+    time.sleep(1)
     tap('Send message')
     find('Edit request')
     time.sleep(1)
@@ -66,7 +74,7 @@ try:
     print(shell('am','start','-W','-n','ai.fold.studio/.MainActivity'))
     find('Edit request')
     tap('Chat history')
-    find('Options for Hi')
+    find('Options for What is Python?')
     screen('history')
     back()
     find('Choose or install a model')
