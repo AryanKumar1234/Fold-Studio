@@ -46,9 +46,12 @@ public final class Engine {
         if (cancelled.getAsBoolean()) { stop(); return; }
         bytes.write(part, 0, part.length);
         long now = System.nanoTime();
-        if (now - last < 80_000_000L) return;
+        if (last != 0 && now - last < 80_000_000L) return;
         last = now;
         String text = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
-        if (!text.endsWith("\uFFFD")) sink.accept(text);
+        // Stream only the new bytes. A token may end inside a UTF-8 character.
+        if (text.endsWith("\uFFFD")) return;
+        bytes.reset();
+        sink.accept(text);
     }
 }

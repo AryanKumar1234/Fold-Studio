@@ -240,7 +240,7 @@ export function TrainingView({
             <button onClick={() => reset.current?.showModal()} disabled={!ready}><RotateCcw size={15}/>Reset weights</button>
             <dialog className="studio-confirm" ref={reset} aria-label="Reset weights">
               <h2>Reset {modelConfig.name}?</h2>
-              <p>This clears training progress and Fold Core chat. Your dataset and Qwen installation stay on this device.</p>
+              <p>This clears training progress and Fold Core chat. Your dataset and downloaded Fold models stay on this device.</p>
               <footer>
                 <button onClick={() => reset.current?.close()}>Cancel</button>
                 <button onClick={() => {reset.current?.close(); onResetModel();}}>Reset weights</button>

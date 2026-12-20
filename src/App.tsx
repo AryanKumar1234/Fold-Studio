@@ -494,7 +494,7 @@ export default function App() {
     <footer>
       <strong>{session.config.name}</strong>
       <span>{parameterCount.toLocaleString()} parameters · Step {step}</span>
-      <span>{ghConnected && ghLogin ? 'GitHub · '+ghLogin : 'Fold AI Studio · 1.5.0'}</span>
+      <span>{ghConnected && ghLogin ? 'GitHub · '+ghLogin : 'Fold AI Studio · 1.5.1'}</span>
     </footer>
   </>;
 

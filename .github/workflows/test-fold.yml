@@ -1,5 +1,11 @@
 name: Test Fold download and inference
 on:
+  workflow_call:
+    inputs:
+      from_release:
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
     branches: [main]
@@ -15,6 +21,7 @@ permissions:
   contents: read
 jobs:
   runtime:
+    if: inputs.from_release || !startsWith(github.event.head_commit.message, '[release-apk] ')
     uses: ./.github/workflows/native-fold.yml
   verify:
     needs: runtime

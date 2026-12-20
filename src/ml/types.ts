@@ -117,5 +117,6 @@ export interface ChatMessage {
   step?: number;
   temperature?: number;
   streaming?: boolean;
+  limited?: boolean;
   error?: boolean;
 }

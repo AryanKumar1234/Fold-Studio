@@ -170,6 +170,16 @@ class MainActivity : AppCompatActivity() {
         webView.saveState(outState)
     }
 
+    override fun onStop() {
+        foldBridge.releaseWeights()
+        super.onStop()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && ::foldBridge.isInitialized) foldBridge.releaseWeights()
+    }
+
     override fun onDestroy() {
         foldBridge.close()
         webView.destroy()

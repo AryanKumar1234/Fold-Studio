@@ -111,3 +111,20 @@
 .pack-confirm button {min-height:42px;padding:0 10px}
 .pack-confirm button:last-child {color:var(--accent);font-weight:600}
 @media(max-width:360px){.fold-panel .pack-row{padding:9px 10px}.fold-panel .pack-action{padding-inline:10px}.pack-line{gap:3px}}
+
+/* Keep long source lines inside the code block on narrow phones. */
+.fold-turn {min-width:0;max-width:100%}
+.fold-reply {white-space:normal}
+.fold-reply:empty {display:none}
+.fold-prose h3 {font:600 17px/1.4 system-ui;margin:14px 0 6px}
+.fold-prose h3:first-child {margin-top:0}
+.fold-prose code {font:0.83em ui-monospace,monospace;background:#eeeae4;padding:1px 4px;border-radius:4px}
+.fold-space {height:.6em}
+.fold-item {display:flex;align-items:baseline;gap:8px}
+.fold-item>span {flex:none;color:var(--soft);font:500 15px system-ui}
+.fold-code {display:block;background:#242522;color:#fbf8ef;border-radius:15px;overflow:hidden;margin:12px 0;font:13px system-ui}
+.fold-code>div {display:flex;justify-content:space-between;align-items:center;gap:5px;background:#343530;color:#f3eee6;padding:0 4px 0 14px}
+.fold-code>div>span {min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+.fold-code button {display:flex;align-items:center;gap:6px;flex-shrink:0;padding:0 11px;min-height:44px;font-weight:500}
+.fold-code pre {margin:0;padding:13px 14px 16px;overflow:auto;white-space:pre;tab-size:2;user-select:text;-webkit-user-select:text;font:13px/1.6 ui-monospace,monospace}
+.fold-turn .fold-limit {font:13px/1.5 system-ui;color:#8f3b23;margin:8px 0}

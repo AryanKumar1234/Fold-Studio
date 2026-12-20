@@ -1,13 +1,14 @@
 import { memo, useEffect, useLayoutEffect, useCallback, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
 import type { ChatMessage } from '../ml/types';
+import { FoldReply } from './FoldReply';
 import './fold.css';
 
 const variants = ['15','2','3','4'] as const;
 type Variant = typeof variants[number];
 const size = (id: Variant) => id === '15' ? '1.5B' : id+'B';
-const nameOf = (id: Variant) => 'Qwen Chat '+size(id);
-const family = (id: Variant) => id === '2' || id === '4' ? 'Qwen3.5' : 'Qwen2.5 Instruct';
+const nameOf = (id: Variant) => 'Fold Chat '+size(id);
+const family = (id: Variant) => id === '2' || id === '4' ? 'General' : 'Instruct';
 const gb = (bytes:number) => (bytes/1e9).toFixed(2)+' GB';
 type Pack = {installed:boolean; bytes:number; total:number};
 type Catalog = Partial<Record<Variant,Pack>>;
@@ -20,10 +21,11 @@ type Reply = Job & {
   packs?: Catalog;
   event:'state'|'installed'|'removed'|'stream'|'answer'|'stopped'|'failed';
   text?:string;
+  limited?:boolean;
 };
 declare global {
   interface Window {
-    FoldQwen?: {postMessage(message: string): void; onmessage: ((msg: MessageEvent<string>) => void) | null};
+    FoldModels?: {postMessage(message: string): void; onmessage: ((msg: MessageEvent<string>) => void) | null};
   }
 }
 
@@ -42,7 +44,7 @@ type Props = {
   clearCore: () => void;
   showTraining: () => void;
 };
-const native = window.FoldQwen;
+const native = window.FoldModels;
 
 const isAndroid = location.hostname === 'appassets.androidplatform.net' || !!native;
 const post = (op: string, id?:Variant, turns?: string[]) => native?.postMessage(JSON.stringify({op,id,turns}));
@@ -69,7 +71,9 @@ const Turn = memo(function Turn({m, label, previous, edit, copy, copied}: {
   if (m.role === 'user') return <div className="fold-me">{m.content}</div>;
   return <article className="fold-turn">
     <small><img width="21" height="21" alt="" src="/icon.svg"/>{label}</small>
-    <div className={m.error?'fold-error':''}>{m.content}{m.streaming&&<span className="fold-dot" aria-label="Generating"/>}</div>
+    {m.error ? <div className="fold-error">{m.content}</div> : <FoldReply text={m.content}/>}
+    {m.streaming && <span className="fold-dot" aria-label="Generating"/>}
+    {m.limited && <p className="fold-limit" role="status">Response limit reached. Ask Fold to continue from the last line.</p>}
     {!m.streaming&&<footer>
       <button onClick={()=>copy(m)}>{copied===m.id?<Check size={15}/>:<Copy size={15}/>}{copied===m.id?'Copied':copied?'Long press to copy':'Copy'}</button>
       {previous && <button onClick={()=>edit(previous)}>Edit request</button>}
@@ -84,7 +88,17 @@ export function shortContext(history: ChatMessage[], prompt: string) {
     const user = history[i-1], answer = history[i];
     if (answer.error || answer.streaming || !answer.content) continue;
     length += user.content.length + answer.content.length;
-    if (length > 3800) break;
+    if (length > 3800) {
+      // A long file should not erase all context for a follow-up or continuation.
+      if (turns.length === 1 && prompt.length < 2600) {
+        const task = user.content.slice(0,400);
+        const room = 3700 - prompt.length - task.length;
+        turns.unshift(task,answer.content.length > room ?
+          answer.content.slice(0,180)+'\n[… earlier lines omitted …]\n'+answer.content.slice(180-room) :
+          answer.content);
+      }
+      break;
+    }
     turns.unshift(user.content, answer.content);
   }
   return turns;
@@ -96,7 +110,7 @@ export function FoldChat(props: Props) {
   const [selected,setSelected] = useState<Variant|null>(null);
   const [histories,setHistories] = useState<Partial<Record<Variant,ChatMessage[]>>>({});
   const history = selected ? histories[selected] ?? [] : [];
-  const qwen = selected !== null;
+  const usingPack = selected !== null;
   const model = selected ? nameOf(selected) : props.coreName;
   const [pending,setPending] = useState(false);
   const [open,setOpen] = useState(false);
@@ -121,15 +135,16 @@ export function FoldChat(props: Props) {
     setDraft(value);
     editor.current?.focus();
   }, []);
-  const messages = qwen ? history : props.coreMessages;
+  const messages = usingPack ? history : props.coreMessages;
   const locked = pending || job.phase !== 'idle';
-  const busy = qwen ? locked : props.coreBusy;
+  const busy = usingPack ? locked : props.coreBusy;
   const installing = job.phase === 'download' || job.phase === 'verify';
   const partial = variants.find(id => !packs[id]?.installed && (packs[id]?.bytes ?? 0) > 0);
   const transfer = installing && job.id ? job.id : partial;
   const transferPack = transfer && packs[transfer];
   const openModels = () => { setConfirmRemove(null); setOpen(true); };
   const useModel = useCallback((id:Variant|null) => {
+    if (!id) post('release');
     setSelected(id);
     setOpen(false);
     setIntent('Chat');
@@ -150,7 +165,11 @@ export function FoldChat(props: Props) {
           firstStatus.current = false;
           let saved:string|null = null;
           try { saved = localStorage.getItem('fold.chat.selected'); } catch { /* session only */ }
-          if (saved === 'qwen') saved = '15'; // v1.4
+          // v1.4 stored a name for the sole download. Since v1.5, pack IDs are numeric.
+          if (saved && saved !== 'core' && !/^\d+$/.test(saved)) {
+            saved = '15';
+            try { localStorage.setItem('fold.chat.selected',saved); } catch { /* session only */ }
+          }
           const chosen = variants.find(key => saved === key && next.packs?.[key]?.installed);
           setSelected(chosen ?? (!saved && next.packs['15']?.installed ? '15' : null));
         }
@@ -160,8 +179,7 @@ export function FoldChat(props: Props) {
       if (event === 'removed') {
         setHistories(prev => ({...prev,[id]:[]}));
         setSelected(current => current === id ? null : current);
-        try { if (localStorage.getItem('fold.chat.selected') === id ||
-          (id === '15' && localStorage.getItem('fold.chat.selected') === 'qwen')) localStorage.setItem('fold.chat.selected','core'); }
+        try { if (localStorage.getItem('fold.chat.selected') === id) localStorage.setItem('fold.chat.selected','core'); }
         catch { /* session only */ }
         return;
       }
@@ -172,8 +190,8 @@ export function FoldChat(props: Props) {
         const messages = prev[id] ?? [];
         const item = messages[messages.length-1];
         if (!item?.streaming) return prev;
-        const answer = {...item, streaming, error:event==='failed'||event==='stopped',
-          content:event==='stopped' ? (item.content || 'Stopped.') : next.text || error || 'No response.'};
+        const answer = {...item, streaming, limited:next.limited, error:event==='failed'||(event==='stopped' && !item.content),
+          content:streaming ? item.content+(next.text ?? '') : event==='stopped' ? (item.content || 'Stopped.') : next.text || error || 'No response.'};
         return {...prev,[id]:[...messages.slice(0,-1),answer]};
       });
     };
@@ -191,7 +209,7 @@ export function FoldChat(props: Props) {
     if (!node || !props.active || !follow.current || !messages.length) return;
     const frame = requestAnimationFrame(toLatest);
     return () => cancelAnimationFrame(frame);
-  },[messages,qwen,props.active,toLatest]);
+  },[messages,usingPack,props.active,toLatest]);
 
   useLayoutEffect(() => {
     const area = editor.current;
@@ -213,10 +231,10 @@ export function FoldChat(props: Props) {
     const text = draft.trim();
     if (busy || !text) return;
     follow.current = true;
-    if (!qwen) { props.coreSend(text); setDraft(''); return; }
+    if (!usingPack) { props.coreSend(text); setDraft(''); return; }
     if (!selected || !packs[selected]?.installed || locked) return;
     const prompt = intent === 'Chat' ? text : intent === 'Plan' ? 'Plan the following project step by step. '+text :
-      'Write a complete '+language+' example. Return the code only. '+text;
+      'Write a complete '+language+' example. Return the complete code in one fenced block. '+text;
     setDraft('');
     const id = String(Date.now());
     setPending(true);
@@ -237,7 +255,7 @@ export function FoldChat(props: Props) {
       <button aria-label="Open navigation" className="md:invisible" onClick={props.menu}><Menu size={22}/></button>
       <button className="fold-badge" onClick={openModels} aria-label="Choose or install a model">
         <b>Fold AI <ChevronDown size={15}/></b>
-        <small>{qwen ? model : props.coreName} · Offline</small>
+        <small>{usingPack ? model : props.coreName} · Offline</small>
       </button>
       <button aria-label="New chat" disabled={busy} onClick={()=>{selected?setHistories(prev=>({...prev,[selected]:[]})):props.clearCore();follow.current=true;setShowLatest(false);setDraft('');setIntent('Chat');}}><SquarePen size={21}/></button>
     </header>
@@ -254,11 +272,11 @@ export function FoldChat(props: Props) {
           <path fill="url(#clay)" d="M4 4h40L30 19H4z"/><path fill="#ad422b" d="M4 23h25L4 45z"/>
           <path fill="#e48258" d="M4 23h25L4 32z"/>
         </svg>
-        <h1>{qwen ? 'What’s on your mind?' : 'What shall we explore?'}</h1>
-        <p>{qwen ? 'Ask, plan or code privately on this device.' : props.checked ? 'Try a question from 105 built-in lessons.' : 'Test your model with a prompt.'}</p>
-        {(qwen || props.checked) && <div className="fold-starters">
-          {(qwen ? starters : coreStarters).map(([label,Icon,prefill],i)=><button key={label} onClick={()=>{
-            setIntent(qwen ? ['Chat','Plan','Code'][i] : 'Chat');
+        <h1>{usingPack ? 'What’s on your mind?' : 'What shall we explore?'}</h1>
+        <p>{usingPack ? 'Ask, plan or code privately on this device.' : props.checked ? 'Try a question from 105 built-in lessons.' : 'Test your model with a prompt.'}</p>
+        {(usingPack || props.checked) && <div className="fold-starters">
+          {(usingPack ? starters : coreStarters).map(([label,Icon,prefill],i)=><button key={label} onClick={()=>{
+            setIntent(usingPack ? ['Chat','Plan','Code'][i] : 'Chat');
             edit(prefill);
           }}><Icon size={19}/>{label}<ArrowUpRight size={16}/></button>)}
         </div>}
@@ -270,23 +288,23 @@ export function FoldChat(props: Props) {
     {showLatest && messages.length>0 && <div className="fold-jump"><button aria-label="Jump to latest" onClick={toLatest}><ArrowDown size={18}/></button></div>}
     {native && (transfer || !selected || messages.length===0 || job.error) && <button className="fold-download" onClick={openModels}>
       <Download size={16}/>{transfer && transferPack ?
-        'Qwen '+size(transfer)+' · '+(job.phase==='verify'?'Verifying':installing?'Downloading':'Paused')+' '+percent(transferPack)
-        : job.error ? 'Check model status' : 'Qwen models · 1.5B, 2B, 3B, 4B'}
+        'Fold '+size(transfer)+' · '+(job.phase==='verify'?'Verifying':installing?'Downloading':'Paused')+' '+percent(transferPack)
+        : job.error ? 'Check model status' : 'Fold models · 1.5B, 2B, 3B, 4B'}
       <ArrowUpRight size={15}/>
       {transferPack && <progress value={transferPack.bytes} max={transferPack.total}/>}
     </button>}
-    {!native&&isAndroid&&<small className="fold-hint">Qwen needs a 64-bit ARM phone with Android 9+ and an updated WebView.</small>}
+    {!native&&isAndroid&&<small className="fold-hint">Fold downloads require a 64-bit ARM phone with Android 9+ and an updated WebView.</small>}
     <div className="fold-dock">
-      <textarea value={draft} ref={editor} rows={1} maxLength={qwen?3000:2000}
-        onChange={e=>setDraft(e.target.value)} placeholder={qwen ? "Ask Fold anything…" : "Message Fold…"} aria-label="Message input"
+      <textarea value={draft} ref={editor} rows={1} maxLength={usingPack?3000:2000}
+        onChange={e=>setDraft(e.target.value)} placeholder={usingPack ? "Ask Fold anything…" : "Message Fold…"} aria-label="Message input"
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();submit();}}}/>
       <footer>
-        {qwen&&<select aria-label="Action" value={intent} onChange={e=>setIntent(e.target.value)}>
+        {usingPack&&<select aria-label="Action" value={intent} onChange={e=>setIntent(e.target.value)}>
           <option>Chat</option><option>Plan</option><option>Code</option>
         </select>}
-        {qwen && intent==='Code'? <select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value)}>
+        {usingPack && intent==='Code'? <select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value)}>
           <option>Web</option><option>Kotlin</option><option>Java</option><option>Python</option>
-        </select>:<button className="fold-model" onClick={openModels}>{selected?'Qwen '+size(selected):props.coreName} <ChevronDown size={14}/></button>}
+        </select>:<button className="fold-model" onClick={openModels}>{selected?'Fold '+size(selected):props.coreName} <ChevronDown size={14}/></button>}
         {selected && (pending || job.phase === 'generating') ? <button className="fold-send" aria-label="Stop generation" onClick={()=>post('stop',selected)}><Square size={15} fill="currentColor"/></button>:
           <button className="fold-send" disabled={!draft.trim()||busy} aria-label="Send message" onClick={submit}><ArrowUp size={23}/></button>}
       </footer>
@@ -297,15 +315,15 @@ export function FoldChat(props: Props) {
         if(e.clientY<b.top||e.clientX<b.left||e.clientX>b.right||e.clientY>b.bottom) setOpen(false);
       }} aria-label="Models">
       <header><h2>Models</h2><button onClick={()=>setOpen(false)} aria-label="Close models"><X size={21}/></button></header>
-      <article data-selected={!qwen}>
-        <button className="fold-choice" disabled={pending} onClick={()=>useModel(null)}>{props.coreName}{!qwen&&<Check size={18}/>}</button>
+      <article data-selected={!usingPack}>
+        <button className="fold-choice" disabled={pending} onClick={()=>useModel(null)}>{props.coreName}{!usingPack&&<Check size={18}/>}</button>
         <p>Built in · Train and inspect this model in Studio.</p>
         <label>Temperature <input type="range" min={0.1} max={1.50} step={0.05} id="chat-temp"
           value={props.temperature} onChange={e=>props.setTemperature(Number(e.target.value))}/>{props.temperature.toFixed(2)}</label>
         <button className="fold-link" onClick={()=>{setOpen(false);props.showTraining();}}>Open Training</button>
       </article>
       <div className="pack-heading">
-        <h3>Qwen models</h3>
+        <h3>Fold models</h3>
         <span>4-bit · Offline</span>
       </div>
       <p className="pack-info">{native ? 'Download from GitHub. Keep Studio open. Larger models need more memory.' : 'Install on a 64-bit ARM phone running Android 9 or later with a current WebView.'}</p>
@@ -321,27 +339,27 @@ export function FoldChat(props: Props) {
         return <article key={id} className="pack-row" data-selected={current} aria-label={nameOf(id)}>
           <div className="pack-line">
             <div>
-              <strong>Qwen {size(id)}</strong>
+              <strong>Fold {size(id)}</strong>
               <small>{family(id)} · {gb(pack.total)}</small>
             </div>
-            {(pack.installed || paused) && <button className="pack-remove" aria-label={'Remove Qwen '+size(id)}
+            {(pack.installed || paused) && <button className="pack-remove" aria-label={'Remove Fold '+size(id)}
               disabled={locked} onClick={()=>setConfirmRemove(id)}><Trash2 size={17}/></button>}
             <button className="pack-action" data-ready={pack.installed} disabled={!working && locked}
-              aria-label={action+' Qwen '+size(id)} onClick={()=>{
+              aria-label={action+' Fold '+size(id)} onClick={()=>{
                 setConfirmRemove(null);
                 if (working) post('stop',id);
                 else if (pack.installed) useModel(id);
                 else post('install',id);
               }}>{current && <Check size={14}/>}{action}</button>
           </div>
-          {id === '3' && <small className="research">Non-commercial research or evaluation only. <a href="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/blob/7dabda4d13d513e3e842b20f0d435c732f172cbe/LICENSE">License</a></small>}
+          {id === '3' && <small className="research">Non-commercial research or evaluation only. <a href="https://github.com/AryanKumar1234/Fold-Studio/blob/main/android/app/src/main/assets/FOLD-3B-LICENSE.txt">License</a></small>}
           {(working || paused) && <>
             <progress value={pack.bytes} max={pack.total}/>
             <small role="status">{status} · {percent(pack)} · {(pack.bytes/1e6).toFixed(1)} / {(pack.total/1e6).toFixed(1)} MB</small>
           </>}
           {target && job.error && <p role="alert" className="fold-error">{job.error}</p>}
           {confirmRemove===id && <div className="pack-confirm">
-            <span>{pack.installed ? 'Remove Qwen '+size(id)+' and its chat?' : 'Discard this partial download?'}</span>
+            <span>{pack.installed ? 'Remove Fold '+size(id)+' and its chat?' : 'Discard this partial download?'}</span>
             <button onClick={()=>setConfirmRemove(null)}>Cancel</button>
             <button disabled={locked} onClick={()=>{setConfirmRemove(null);post('remove',id);}}>Remove</button>
           </div>}

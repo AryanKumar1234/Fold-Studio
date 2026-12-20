@@ -1,9 +1,6 @@
-name: Publish optional Qwen models
+name: Publish optional Fold models
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/qwen-library.yml']
 permissions:
   contents: read
 jobs:
@@ -14,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        size: [2, 3, 4]
+        size: [15, 2, 3, 4]
     permissions:
       contents: write
     steps:
@@ -28,7 +25,9 @@ jobs:
         run: |
           set -euo pipefail
           assets=android/app/src/main/assets
-          read -r id size tag file chunk hash source < <(grep "^$MODEL " "$assets/qwen.tsv")
+          read -r id size tag file chunk hash source < <(grep "^$MODEL " "$assets/fold.tsv")
+          label=$id
+          if [[ "$id" = 15 ]]; then label=1.5; fi
           fetch() {
             curl -fsSL --retry 4 --retry-all-errors --connect-timeout 30 --proto '=https' --proto-redir '=https' "$@"
           }
@@ -43,14 +42,14 @@ jobs:
             test "$(head -c4 "$file")" = GGUF
             printf 'Optional offline text model for Fold Studio 1.5.0 and later. Open Chat → Fold AI → Models and tap Install for this size.\n\n[Original GGUF](https://huggingface.co/%s/tree/%s) · Q4_K_M · %s bytes.\n\n' "$source" "$rev" "$size" > notes.md
             if [[ "$id" = 3 ]]; then
-              fetch 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/LICENSE' -o LICENSE.txt
-              grep -q 'Qwen RESEARCH LICENSE AGREEMENT' LICENSE.txt
+              cp "$assets/FOLD-3B-LICENSE.txt" LICENSE.txt
+              echo 'ef52482bb785733093dc9a2e8edd8e764c77d12d8e9d8f10a80c9b547d32d0f9  LICENSE.txt' | sha256sum -c -
               cp "$assets/Notice.txt" Notice.txt
               echo 'For non-commercial research or evaluation only. See LICENSE.txt and Notice.txt.' >> notes.md
             else
-              cp models/QWEN-LICENSE.txt LICENSE.txt
-              echo 'Qwen3.5 by the Qwen Team, quantized by Unsloth. Distributed under Apache 2.0.' > Notice.txt
-              cat Notice.txt >> notes.md
+              cp "$assets/FOLD-LICENSE.txt" LICENSE.txt
+              cp "$assets/FOLD-NOTICE.md" Notice.txt
+              echo 'Distributed under Apache 2.0. See Notice.txt for model credits.' >> notes.md
             fi
             files=("$file")
             if ((size > chunk)); then
@@ -59,7 +58,7 @@ jobs:
               sha256sum "${files[@]}" >> SHA256SUMS
               echo 'The app joins the two byte ranges in order and verifies the original SHA-256.' >> notes.md
             fi
-            gh release create "$tag" --latest=false --target "$GITHUB_SHA" --title "Qwen Chat ${id}B · optional model" --notes-file notes.md "${files[@]}" SHA256SUMS Notice.txt LICENSE.txt
+            gh release create "$tag" --latest=false --target "$GITHUB_SHA" --title "Fold Chat ${label}B · optional model" --notes-file notes.md "${files[@]}" SHA256SUMS Notice.txt LICENSE.txt
           fi
           gh release view "$tag" --json url,assets -q '.url, (.assets[] | [.name,.size,.digest])'
           for name in $(gh release view "$tag" --json assets -q '.assets[].name | select(contains(".gguf"))'); do

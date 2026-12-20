@@ -81,12 +81,12 @@ try {
   await page.addInitScript(() => {
     const packs = {};
     for (const [id,total] of Object.entries({'15':1117320736,'2':1280835840,'3':2104932768,'4':2740937888})) {
-      const installed = id==='15' && localStorage.getItem('fold.chat.selected')==='qwen';
+      const installed = id==='15' && localStorage.getItem('fold.chat.selected')==='legacy';
       packs[id] = {installed,bytes:installed?total:0,total};
     }
-    window.FoldQwen = {
+    window.FoldModels = {
       postMessage(body) {
-        const {op,id=''} = JSON.parse(body);
+        const {op,id='',turns=[]} = JSON.parse(body);
         const pack = packs[id];
         const send = change => setTimeout(()=>this.onmessage({data:JSON.stringify({
           event:'state',phase:'idle',packs,id,error:'',...change
@@ -103,7 +103,17 @@ try {
           }
         }
         if (op==='stop') send({});
-        if (op==='chat') send({event:'answer',text:'Response '+id});
+        if (op==='chat') {
+          if (turns.at(-1)==='Give html code') {
+            const start = '### Demo\n**Example**\n```html\n<!doctype html>\n<html>\n';
+            const body = '<body><h1>Fold</h1><script>window.ranModelCode = true</script></body>\n</html>';
+            send({event:'stream',phase:'generating',text:start});
+            send({event:'stream',phase:'generating',text:body});
+            setTimeout(()=>send({event:'answer',text:start+body+'\n```\nDone.'}),700);
+          } else if (turns.at(-1)==='Long response') {
+            send({event:'answer',limited:true,text:'```html\n<html>\n<body>Partial'});
+          } else send({event:'answer',text:'Response '+id});
+        }
         if (op==='remove') {
           pack.installed=false;
           pack.bytes=0;
@@ -133,30 +143,53 @@ try {
   for (const id of ['15','2','3','4']) {
     const size = id==='15'?'1.5B':id+'B';
     await picker.click();
-    await button('Install Qwen '+size).waitFor();
+    await button('Install Fold '+size).waitFor();
     if (id==='15') await snap('models');
-    await button('Install Qwen '+size).click();
-    await button('Pause Qwen '+size).click();
+    await button('Install Fold '+size).click();
+    await button('Pause Fold '+size).click();
     if (id==='4') await snap('paused');
-    await button('Resume Qwen '+size).click();
-    await page.getByText('Qwen Chat '+size+' · Offline',{exact:true}).waitFor();
+    await button('Resume Fold '+size).click();
+    await page.getByText('Fold Chat '+size+' · Offline',{exact:true}).waitFor();
     await editor.fill('Hello');
     await button('Send message').click();
     await page.getByText('Response '+id,{exact:true}).waitFor();
     console.log('Install, pause, resume and chat passed for',size);
   }
   await picker.click();
-  await button('Use Qwen 2B').click();
+  await button('Use Fold 2B').click();
   await page.getByText('Response 2',{exact:true}).waitFor();
   assert.equal(await page.getByText('Response 4',{exact:true}).count(),0);
+  await button('New chat').click();
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await editor.fill('Give html code');
+  await button('Send message').click();
+  const code = page.locator('.fold-code pre code');
+  await code.filter({hasText:'</html>'}).waitFor();
+  await page.getByText('Done.',{exact:true}).waitFor();
+  assert.equal(await page.locator('.fold-code script').count(),0);
+  assert.equal(await page.evaluate(()=>!!window.ranModelCode),false);
+  assert.equal(await page.locator('.fold-reply strong').innerText(),'Example');
+  assert.equal(await page.locator('.fold-code').count(),1);
+  assert.equal(await page.evaluate(()=>document.querySelector('.fold-thread').scrollWidth <= document.querySelector('.fold-thread').clientWidth),true);
+  await snap('html');
+  await button('Copy code').click();
+  await button('Copied').waitFor();
+  const content = await page.evaluate(()=>navigator.clipboard.readText());
+  assert.equal(content,await code.textContent());
+  assert.ok(content.startsWith('<!doctype html>') && content.endsWith('</html>'));
+  await editor.fill('Long response');
+  await button('Send message').click();
+  await page.getByText(/Response limit reached/).waitFor();
+  assert.equal(await page.locator('.fold-code').count(),2);
+  console.log('Code fences, HTML escaping, clipboard and limit notice passed');
   await picker.click();
-  await button('Remove Qwen 3B').click();
+  await button('Remove Fold 3B').click();
   await button('Remove').click();
-  await button('Install Qwen 3B').waitFor();
-  await button('Active Qwen 2B').waitFor();
-  await page.evaluate(()=>localStorage.setItem('fold.chat.selected','qwen'));
+  await button('Install Fold 3B').waitFor();
+  await button('Active Fold 2B').waitFor();
+  await page.evaluate(()=>localStorage.setItem('fold.chat.selected','legacy'));
   await page.reload();
-  await page.getByText('Qwen Chat 1.5B · Offline',{exact:true}).waitFor();
+  await page.getByText('Fold Chat 1.5B · Offline',{exact:true}).waitFor();
   console.log('Isolated histories, removal and v1.4 preference passed with scripted transport');
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }
