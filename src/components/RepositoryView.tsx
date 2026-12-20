@@ -422,6 +422,16 @@ export function RepositoryView({
         </div>
       )}
 
+      {/* Android APK Auto-Build Info */}
+      <div className="border border-slate-200 rounded-lg bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900">Android APK Build Included</h2>
+          <p className="text-xs text-slate-600 mt-0.5">
+            Syncing this app to GitHub includes <code className="font-mono text-slate-900">android/</code> and <code className="font-mono text-slate-900">.github/workflows/build-android-apk.yml</code>, which compiles and uploads <code className="font-mono text-slate-900">Fold-AI-Studio.apk</code> under the Actions tab with zero API keys inside the APK.
+          </p>
+        </div>
+      </div>
+
       {/* Repository Browser + Existing Tree */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-5 space-y-4">
@@ -548,20 +558,45 @@ export function RepositoryView({
                 </button>
               ))}
 
-              <div className="pt-2 mt-2 border-t border-slate-100">
-                <div className="flex items-center gap-2 px-2 py-1 text-blue-700 font-medium">
-                  <FolderPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{targetFolder}/</span>
-                  <span className="ml-auto text-[10px] text-blue-600 shrink-0">new ({generatedFiles.length} files)</span>
-                </div>
-                <div className="pl-5 space-y-0.5 mt-1">
-                  {generatedFiles.map((file) => (
-                    <div key={file.path} className="text-[11px] text-slate-700 truncate">
-                      {file.path.split('/').pop()}
+              {(() => {
+                const prefix = `${targetFolder.replace(/\/+$/, '')}/`;
+                const modelFiles = generatedFiles.filter((f) => f.path.startsWith(prefix));
+                const buildFiles = generatedFiles.filter((f) => !f.path.startsWith(prefix));
+                return (
+                  <>
+                    <div className="pt-2 mt-2 border-t border-slate-100">
+                      <div className="flex items-center gap-2 px-2 py-1 text-blue-700 font-medium">
+                        <FolderPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{targetFolder}/</span>
+                        <span className="ml-auto text-[10px] text-blue-600 shrink-0">new ({modelFiles.length} files)</span>
+                      </div>
+                      <div className="pl-5 space-y-0.5 mt-1">
+                        {modelFiles.map((file) => (
+                          <div key={file.path} className="text-[11px] text-slate-700 truncate">
+                            {file.path.slice(prefix.length)}
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
+                    {buildFiles.length > 0 && (
+                      <div className="pt-2 mt-2 border-t border-slate-100">
+                        <div className="flex items-center gap-2 px-2 py-1 text-slate-800 font-medium">
+                          <FileCode2 className="w-3.5 h-3.5 text-blue-700 shrink-0" aria-hidden="true" />
+                          <span className="truncate">Added from Chat</span>
+                          <span className="ml-auto text-[10px] text-blue-600 shrink-0">{buildFiles.length} queued</span>
+                        </div>
+                        <div className="pl-5 space-y-0.5 mt-1">
+                          {buildFiles.map((file) => (
+                            <div key={file.path} className="text-[11px] text-slate-700 truncate" title={file.path}>
+                              {file.path}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

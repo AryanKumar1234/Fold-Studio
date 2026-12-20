@@ -5,6 +5,7 @@ import {
   GitFork,
   Layers,
   Menu,
+  MessageSquare,
   Terminal,
   X,
 } from 'lucide-react';
@@ -12,34 +13,30 @@ import { DATASET_PRESETS, splitTrainVal } from './ml/datasets';
 import { CharTokenizer } from './ml/tokenizer';
 import { FoldTransformer, createSeededRng, slugifyModelName } from './ml/transformer';
 import { generateModelBundle } from './ml/codegen';
+import { PRETRAINED_BUNDLE } from './ml/pretrained';
 import { TrainingView } from './components/TrainingView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { DatasetView } from './components/DatasetView';
 import { PlaygroundView } from './components/PlaygroundView';
 import { RepositoryView } from './components/RepositoryView';
+import { ChatView, type AssistantSpecialty, type ChatEngineMode } from './components/ChatView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import type {
   AttentionSnapshot,
+  ChatMessage,
+  GeneratedFile,
   GenerationResult,
   ModelConfig,
   TrainingConfig,
   TrainingStepMetric,
 } from './ml/types';
 
-type NavTab = 'training' | 'architecture' | 'dataset' | 'playground' | 'repository';
+type NavTab = 'training' | 'chat' | 'architecture' | 'dataset' | 'playground' | 'repository';
 
 const DEFAULT_PRESET = DATASET_PRESETS[0];
 
 const DEFAULT_TRAINING_CONFIG: TrainingConfig = {
-  optimizer: 'adamw',
-  learningRate: 0.008,
-  weightDecay: 0.01,
-  gradClip: 1.0,
-  batchSize: 2,
-  warmupSteps: 8,
-  maxSteps: 180,
-  lrSchedule: 'cosine',
-  evalInterval: 10,
-  sampleInterval: 20,
+  ...PRETRAINED_BUNDLE.checkpoint.trainingConfig,
 };
 
 function makeInitialModelConfig(vocabSize: number): ModelConfig {
@@ -59,6 +56,7 @@ function makeInitialModelConfig(vocabSize: number): ModelConfig {
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Activity }> = [
   { id: 'training', label: 'Training', icon: Activity },
+  { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'architecture', label: 'Architecture', icon: Layers },
   { id: 'dataset', label: 'Dataset', icon: Database },
   { id: 'playground', label: 'Playground', icon: Terminal },
@@ -90,18 +88,27 @@ export default function App() {
   const [trainingConfig, setTrainingConfig] = useState<TrainingConfig>(DEFAULT_TRAINING_CONFIG);
   const [targetFolder, setTargetFolder] = useState<string>('models/fold-core-nano');
 
-  const modelRef = useRef<FoldTransformer>(new FoldTransformer(makeInitialModelConfig(tokenizer.vocabSize)));
+  const usePretrained = corpus === DEFAULT_PRESET.text &&
+    tokenizer.vocabSize === PRETRAINED_BUNDLE.checkpoint.modelConfig.vocabSize;
+
+  const modelRef = useRef<FoldTransformer>(
+    usePretrained
+      ? FoldTransformer.fromCheckpoint(PRETRAINED_BUNDLE.checkpoint)
+      : new FoldTransformer(makeInitialModelConfig(tokenizer.vocabSize)),
+  );
   const rngRef = useRef<() => number>(createSeededRng(2026));
   const timerRef = useRef<number | null>(null);
   const isTrainingRef = useRef(false);
 
   const [isTraining, setIsTraining] = useState(false);
-  const [step, setStep] = useState(0);
-  const [tokensSeen, setTokensSeen] = useState(0);
-  const [lastTrainLoss, setLastTrainLoss] = useState<number | null>(null);
-  const [lastValLoss, setLastValLoss] = useState<number | null>(null);
-  const [history, setHistory] = useState<TrainingStepMetric[]>([]);
-  const [liveSample, setLiveSample] = useState('');
+  const [step, setStep] = useState(() => modelRef.current.step);
+  const [tokensSeen, setTokensSeen] = useState(() => modelRef.current.tokensSeen);
+  const [lastTrainLoss, setLastTrainLoss] = useState<number | null>(() => modelRef.current.lastTrainLoss);
+  const [lastValLoss, setLastValLoss] = useState<number | null>(() => modelRef.current.lastValLoss);
+  const [history, setHistory] = useState<TrainingStepMetric[]>(() =>
+    usePretrained ? PRETRAINED_BUNDLE.history : [],
+  );
+  const [liveSample, setLiveSample] = useState(() => (usePretrained ? PRETRAINED_BUNDLE.sample : ''));
   const [weightStats, setWeightStats] = useState(() => modelRef.current.exportWeightStats());
 
   const [prompt, setPrompt] = useState(DEFAULT_PRESET.samplePrompt);
@@ -114,6 +121,13 @@ export default function App() {
   const [ghConnected, setGhConnected] = useState(false);
   const [ghLogin, setGhLogin] = useState<string | null>(null);
   const [bundleVersion, setBundleVersion] = useState(0);
+  const [chatMode, setChatMode] = useState<ChatEngineMode>('assistant');
+  const [assistantSpecialty, setAssistantSpecialty] = useState<AssistantSpecialty>('android');
+  const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
+  const [localChatMessages, setLocalChatMessages] = useState<ChatMessage[]>([]);
+  const [chatTemperature, setChatTemperature] = useState(0.65);
+  const [isAssistantStreaming, setIsAssistantStreaming] = useState(false);
+  const [savedBuildFiles, setSavedBuildFiles] = useState<GeneratedFile[]>([]);
 
   // Persist corpus edits locally
   useEffect(() => {
@@ -318,6 +332,123 @@ export default function App() {
     setAttention(modelRef.current.inspectAttention(text, tokenizer));
   };
 
+  const handleQuickTrain = (count: number) => {
+    if (isTrainingRef.current) return;
+    for (let i = 0; i < count; i += 1) {
+      runSingleStep(i === count - 1);
+    }
+    setBundleVersion((v) => v + 1);
+  };
+
+  const handleSendChatMessage = async (text: string) => {
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      role: 'user',
+      content: text,
+      mode: chatMode,
+    };
+
+    if (chatMode === 'local') {
+      const isQaDataset = presetId === 'fold-logic' || corpus.includes('Q: ');
+      const formattedPrompt = isQaDataset ? `Q: ${text}\nA: ` : text;
+      const res = modelRef.current.generate(formattedPrompt, tokenizer, {
+        maxNewTokens: 96,
+        temperature: chatTemperature,
+        topK: 8,
+        seed: Date.now(),
+      });
+
+      let reply = res.completion;
+      if (isQaDataset) {
+        const stopIdx = reply.search(/\n\s*\n|\nQ:/);
+        if (stopIdx > 0) reply = reply.slice(0, stopIdx);
+      }
+      const cleanedReply = reply.trim() || '(empty response — try training a few more steps)';
+
+      const assistantMsg: ChatMessage = {
+        id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        role: 'assistant',
+        content: cleanedReply,
+        mode: 'local',
+        step: modelRef.current.step,
+        temperature: chatTemperature,
+      };
+      setLocalChatMessages((prev) => [...prev, userMsg, assistantMsg]);
+      return;
+    }
+
+    // Fold Assistant (server-side SSE streaming)
+    const replyId = `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const historyPayload = [...assistantMessages, userMsg]
+      .filter((m) => !m.error && m.content.trim().length > 0)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    setAssistantMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: replyId, role: 'assistant', content: '', mode: 'assistant', streaming: true },
+    ]);
+    setIsAssistantStreaming(true);
+
+    try {
+      const resp = await fetch('/api/assistant/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: historyPayload, specialty: assistantSpecialty }),
+      });
+
+      if (!resp.ok || !resp.body) {
+        const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || `Request failed (${resp.status})`);
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let accumulated = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+
+        for (const chunk of events) {
+          const line = chunk.trim();
+          if (!line.startsWith('data:')) continue;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr) continue;
+          const evt = JSON.parse(jsonStr) as { type: string; text?: string; error?: string };
+          if (evt.type === 'delta' && evt.text) {
+            accumulated += evt.text;
+            const snapshot = accumulated;
+            setAssistantMessages((prev) =>
+              prev.map((m) => (m.id === replyId ? { ...m, content: snapshot } : m)),
+            );
+          } else if (evt.type === 'error') {
+            throw new Error(evt.error || 'Assistant returned an error.');
+          }
+        }
+      }
+
+      setAssistantMessages((prev) =>
+        prev.map((m) => (m.id === replyId ? { ...m, streaming: false } : m)),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to reach Fold Assistant.';
+      setAssistantMessages((prev) =>
+        prev.map((m) =>
+          m.id === replyId
+            ? { ...m, content: message, streaming: false, error: true }
+            : m,
+        ),
+      );
+    } finally {
+      setIsAssistantStreaming(false);
+    }
+  };
+
   const handleChangeModelConfig = (patch: Partial<ModelConfig>) => {
     setModelConfig((prev) => {
       const merged = { ...prev, ...patch };
@@ -328,12 +459,36 @@ export default function App() {
     });
   };
 
+  const handleAddBuildFile = useCallback((rawPath: string, content: string, language: string) => {
+    const cleanPath = rawPath.replace(/^\/+/, '').replace(/\.\./g, '').trim() || 'builds/file.txt';
+    setSavedBuildFiles((prev) => {
+      const nextEntry: GeneratedFile = {
+        path: cleanPath,
+        language,
+        description: 'Added from Fold Assistant chat build',
+        content,
+      };
+      const existingIdx = prev.findIndex((f) => f.path === cleanPath);
+      if (existingIdx >= 0) {
+        const copy = [...prev];
+        copy[existingIdx] = nextEntry;
+        return copy;
+      }
+      return [...prev, nextEntry];
+    });
+  }, []);
+
   const generatedFiles = useMemo(() => {
     if (activeTab !== 'repository') return [];
     const ckpt = modelRef.current.exportCheckpoint(trainingConfig, tokenizer);
-    return generateModelBundle(targetFolder, modelRef.current.config, trainingConfig, tokenizer, ckpt);
+    const modelFiles = generateModelBundle(targetFolder, modelRef.current.config, trainingConfig, tokenizer, ckpt);
+    const merged = [...modelFiles];
+    for (const bf of savedBuildFiles) {
+      if (!merged.some((f) => f.path === bf.path)) merged.push(bf);
+    }
+    return merged;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, bundleVersion, targetFolder, trainingConfig, tokenizer]);
+  }, [activeTab, bundleVersion, targetFolder, trainingConfig, tokenizer, savedBuildFiles]);
 
   const activePreset = DATASET_PRESETS.find((p) => p.id === presetId);
   const activeDatasetLabel = activePreset ? activePreset.name : 'Custom Corpus';
@@ -448,13 +603,16 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === 'repository' ? 'training' : 'repository')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            {activeTab === 'repository' ? 'Back to Training' : 'Export Model'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={() => setActiveTab(activeTab === 'repository' ? 'training' : 'repository')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {activeTab === 'repository' ? 'Back to Training' : 'Export Model'}
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 md:p-8 max-w-[1240px] w-full mx-auto">
@@ -485,6 +643,44 @@ export default function App() {
                 setActiveTab('playground');
               }}
               onOpenRepo={() => setActiveTab('repository')}
+            />
+          )}
+
+          {activeTab === 'chat' && (
+            <ChatView
+              mode={chatMode}
+              onChangeMode={setChatMode}
+              specialty={assistantSpecialty}
+              onChangeSpecialty={setAssistantSpecialty}
+              modelName={modelConfig.name}
+              step={step}
+              maxSteps={trainingConfig.maxSteps}
+              lastTrainLoss={lastTrainLoss}
+              temperature={chatTemperature}
+              onChangeTemperature={setChatTemperature}
+              messages={chatMode === 'assistant' ? assistantMessages : localChatMessages}
+              suggestions={
+                presetId === 'ts-micro'
+                  ? ['export function clamp', 'export function dot', 'export function relu']
+                  : presetId === 'verse'
+                    ? ['Bright signals ', 'The morning matrix ', 'No borrowed engine ']
+                    : presetId === 'kotlin-compose'
+                      ? ['@Composable\nfun ', 'data class HomeUiState', 'class HomeViewModel']
+                      : ['How does attention work?', 'Why use layer norm?', 'What does AdamW update?']
+              }
+              onSendMessage={(msg) => {
+                void handleSendChatMessage(msg);
+              }}
+              onClearChat={() => {
+                if (chatMode === 'assistant') setAssistantMessages([]);
+                else setLocalChatMessages([]);
+              }}
+              onQuickTrain={handleQuickTrain}
+              onAddBuildFile={handleAddBuildFile}
+              savedBuildCount={savedBuildFiles.length}
+              onOpenRepo={() => setActiveTab('repository')}
+              isTraining={isTraining}
+              isResponding={chatMode === 'assistant' && isAssistantStreaming}
             />
           )}
 

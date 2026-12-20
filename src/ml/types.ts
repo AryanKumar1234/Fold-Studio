@@ -94,7 +94,7 @@ export interface CheckpointData {
 
 export interface GeneratedFile {
   path: string;
-  language: 'typescript' | 'python' | 'json' | 'markdown';
+  language: string;
   description: string;
   content: string;
 }
@@ -106,4 +106,15 @@ export interface DatasetPreset {
   description: string;
   samplePrompt: string;
   text: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  mode?: 'assistant' | 'local';
+  step?: number;
+  temperature?: number;
+  streaming?: boolean;
+  error?: boolean;
 }

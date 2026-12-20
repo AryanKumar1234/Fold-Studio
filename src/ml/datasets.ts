@@ -119,6 +119,49 @@ A small transformer tuned by clean design,
 With every layer balanced as it tilts.
 `.trim(),
   },
+  {
+    id: 'kotlin-compose',
+    name: 'Android Compose',
+    domain: 'Mobile',
+    description: 'Idiomatic Kotlin and Jetpack Compose UI/ViewModel patterns for mobile training experiments.',
+    samplePrompt: '@Composable\nfun ',
+    text: `@Composable
+fun CounterCard(count: Int, onIncrement: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "Count: $count", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(onClick = onIncrement) {
+                Text("Add One")
+            }
+        }
+    }
+}
+
+data class HomeUiState(
+    val items: List<String> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
+
+class HomeViewModel : ViewModel() {
+    private val _state = MutableStateFlow(HomeUiState())
+    val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    fun addItem(title: String) {
+        if (title.isBlank()) return
+        _state.update { it.copy(items = it.items + title.trim()) }
+    }
+}
+
+@Composable
+fun EmptyNotice(message: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text = message, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+`.trim(),
+  },
 ];
 
 export function splitTrainVal(tokenIds: number[], trainFraction = 0.85): {

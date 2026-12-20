@@ -21,6 +21,11 @@ import {
   isValidRepoSegment,
   normalizeRepoFilePath,
 } from './server/githubSafety.ts';
+import {
+  normalizeSpecialty,
+  streamAssistantReply,
+  type ChatTurnInput,
+} from './server/assistant.ts';
 
 const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token';
@@ -579,6 +584,40 @@ app.post('/api/github/push', async (req, res) => {
     branch: targetBranch,
     filesCommitted: validatedFiles.length,
   });
+});
+
+// 9. Fold Assistant streaming chat endpoint (server-side Gemini API via Interactions API)
+app.post('/api/assistant/chat', async (req, res) => {
+  const body = req.body as { messages?: ChatTurnInput[]; specialty?: unknown };
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const specialty = normalizeSpecialty(body?.specialty);
+
+  if (messages.length === 0) {
+    res.status(400).json({ error: 'Provide at least one message.' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  const sendEvent = (payload: Record<string, unknown>) => {
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+
+  try {
+    for await (const delta of streamAssistantReply(messages, specialty)) {
+      sendEvent({ type: 'delta', text: delta });
+    }
+    sendEvent({ type: 'done' });
+    res.end();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Assistant request failed.';
+    console.error('Assistant chat error:', message);
+    sendEvent({ type: 'error', error: message });
+    res.end();
+  }
 });
 
 async function startServer() {
