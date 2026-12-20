@@ -1,0 +1,46 @@
+name: Retire the eight superseded Studio Android releases
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/retire-old-android.yml']
+permissions:
+  contents: read
+jobs:
+  retire:
+    if: github.repository == 'AryanKumar1234/Fold-Studio' && github.event.before == '586f07cc09931057500177635b117a7c9d96cb81'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify the replacement, preserve all four model packs and remove only the listed app releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$api/latest" | jq -e '.id == 490347500 and .tag_name == "v1.6.2" and (.draft == false) and (.prerelease == false)'
+          gh release download v1.6.2 --repo "$GITHUB_REPOSITORY" -p 'Fold-Studio-1.6.2.apk'
+          echo 'd349b83b6506cfb7e161fbf5dc34b77b7f4100e90f5e9cc70a2c5561a4edb4a0  Fold-Studio-1.6.2.apk' | sha256sum -c -
+          gh api "$api?per_page=100" > releases.json
+          python3 - <<'PY'
+          import json
+          current = {row["id"]:row for row in json.load(open("releases.json"))}
+          protected = [[490074010,"qwen-chat-4b-q4km",[910930364,910930366,910930367,910930370,910930375]],[490073889,"qwen-chat-3b-q4km",[910929676,910929677,910929678,910929681]],[490073848,"qwen-chat-2b-q4km",[910929454,910929459,910929462,910929464]],[489871009,"qwen-chat-1.5b-q4km",[909905028,909905029,909905032,909905033]]]
+          retire = [[489847106,"v1.1.0",[909787644,909787650]],[489862080,"v1.2.0",[909860511,909860513]],[489969328,"v1.3.0",[910406403,910406430]],[490057598,"v1.4.0",[910850423,910850426]],[490084601,"v1.5.0",[910981894,910981895]],[490122365,"v1.5.1",[911162533,911162536]],[490307462,"v1.6.0",[912080545,912080547]],[490328298,"v1.6.1",[912179559,912179565]]]
+          for release_id,tag,assets in protected + retire:
+              row = current[release_id]
+              assert row["tag_name"] == tag
+              assert sorted(a["id"] for a in row["assets"]) == assets
+              assert all(a["state"]=="uploaded" for a in row["assets"])
+          with open("old-apps.txt","w") as out:
+              for release_id,tag,assets in retire:
+                  assert tag.startswith("v1.") and release_id != 490347500
+                  assert all(a["name"].endswith(".apk") or a["name"]=="SHA256SUMS" for a in current[release_id]["assets"])
+                  print(release_id,tag,file=out)
+          PY
+          while read -r release tag; do
+            gh api -X DELETE "$api/$release"
+            echo "Retired $tag"
+          done < old-apps.txt
+          gh api "$api?per_page=100" --jq '.[] | [.tag_name, .id] | @tsv'
