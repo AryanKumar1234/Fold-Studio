@@ -134,13 +134,13 @@ export function PlaygroundView({
             <label htmlFor="pg-prompt" className="block text-xs font-medium text-slate-700 mb-1.5">
               Prompt
             </label>
-            <input
+            <textarea
               id="pg-prompt"
-              type="text"
+              rows={2}
               value={prompt}
               onChange={(e) => onChangePrompt(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') onGenerate();
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onGenerate(); }
               }}
               className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
             />

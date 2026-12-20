@@ -233,3 +233,18 @@ test('incremental decoding matches full logits across the sliding window', () =>
   const stopped = model.generate('ab', tok, { seed: 25, topK: tok.vocabSize, stopToken: result.steps[0].token });
   assert.equal(stopped.completion, '');
 });
+
+test('direct checkpoint loading skips random initialization and keeps the same training sequence', () => {
+  const cfg = makeTinyConfig('gelu', 10);
+  const binary = new FoldTransformer(cfg).exportWeightsBinary();
+  const model = new FoldTransformer(cfg, binary);
+  const reference = new FoldTransformer(cfg);
+  reference.loadWeightsBinary(binary);
+  const ids = Array.from({length:48}, (_,i)=>i%10);
+  const opts: TrainingConfig = {optimizer:'adamw', learningRate:.001, weightDecay:.01, gradClip:1,
+    batchSize:1, warmupSteps:0, maxSteps:10, lrSchedule:'constant', evalInterval:1, sampleInterval:1};
+  const a = createSeededRng(123), b = createSeededRng(123);
+  for (let i=0; i<3; i++) assert.deepEqual(model.trainStep(ids,opts,a),reference.trainStep(ids,opts,b));
+  assert.deepEqual(model.exportWeightsBinary(), reference.exportWeightsBinary());
+  assert.throws(() => new FoldTransformer(cfg, binary.subarray(1)), /length mismatch/);
+});

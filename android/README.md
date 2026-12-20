@@ -1,6 +1,18 @@
 # Fold AI Studio for Android
 
-Use **Build Android APK** in GitHub Actions. The job runs model tests, builds the web app, checks offline chat in a mobile Chrome viewport, replaces the bundled web assets, signs the release APK and verifies it. Choose **Publish** on a manual run from main for a new version. Configure the four Studio signing secrets in the workflow before shipping builds intended to update one another. Without them the workflow uses a one-time signing key.
+Use **Build Android APK** in GitHub Actions. The job runs model tests, builds the web app, checks offline chat in a mobile Chrome viewport, replaces the bundled web assets, signs the release APK and verifies it. Choose **Publish** on a manual run from main for a new version.
+
+## Updates and signing
+
+Version 1.4.0 starts a new signing identity. To migrate from 1.3.0 or older, export any work and uninstall the old app, which also removes downloaded models. Future updates installed over 1.4.0 with the same package name, signing key and a higher version code retain app data.
+
+Increment versionCode and versionName in android/app/build.gradle.kts before publishing. The isolated signing job on main reads STUDIO_KEYSTORE_BASE64 and STUDIO_STORE_PASSWORD from GitHub Actions secrets. Use alias studio. A missing secret or unexpected certificate fails the build. Keep the original keystore and password private. Avoid regenerating them for routine releases.
+
+The expected signing certificate SHA-256 is `37f9b872bbff134683a58238b964cbb8615e9e8448a2761bc3600d358a07b7c2`.
+
+## Navigation and performance
+
+The top arrow, Escape and Android Back share a handler. Open dialogs close first. Studio returns to the previous tool, then to Chat. Android handles Back normally at the root. A dedicated Web Worker owns Fold Core generation, training, attention and export preparation. Pause finishes the active step before accepting another run. Qwen runs independently in the Android engine.
 
 For local builds, run npm install and npm run build at the repository root. Replace the entire contents of android/app/src/main/assets/web with the new dist output before running Gradle. The checked-in WebView assets are a historical snapshot. The workflow always refreshes them.
 

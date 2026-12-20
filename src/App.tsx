@@ -84,9 +84,10 @@ export default function App() {
 
   const [presetId, setPresetId] = useState(corpus === CORE_PRESET.text ? CORE_PRESET.id : 'custom');
   const tokenizer = useMemo(() => makeTokenizer(corpus), [corpus]);
-  const { trainIds, valIds } = useMemo(
-    () => splitTrainVal(tokenizer.encode(corpus), 0.85),
-    [tokenizer, corpus],
+  const showDataset = activeTab === 'dataset';
+  const {trainIds, valIds} = useMemo(
+    () => showDataset ? splitTrainVal(tokenizer.encode(corpus)) : {trainIds:[], valIds:[]},
+    [showDataset, tokenizer, corpus],
   );
 
   const [modelConfig, setModelConfig] = useState<ModelConfig>(() =>
@@ -455,7 +456,7 @@ export default function App() {
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
   useEffect(() => {
     const engine = client.current;
-    setGeneratedFiles([]);
+    setGeneratedFiles(prev => prev.length ? [] : prev);
     if (!engine || activeTab !== 'repository' || isLoadingWeights || isTraining) return;
     let cancelled = false;
     const timer = setTimeout(async () => {

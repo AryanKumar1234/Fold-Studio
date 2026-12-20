@@ -41,13 +41,6 @@ jobs:
           cp -R dist/* android/app/src/main/assets/web/
           ls -lh android/app/src/main/assets/web/
 
-      - name: Stage the offline UI for device layout checks
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio-web
-          path: dist/
-          retention-days: 1
-
       - name: Check offline chat and failed model loads in mobile Chrome layout
         run: |
           set -euo pipefail
@@ -201,8 +194,44 @@ jobs:
       version: ${{ steps.sign.outputs.version }}
       signing: ${{ steps.sign.outputs.signing }}
 
-  publish:
+  android-back:
     needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fold-AI-Studio-Offline-APK
+      - name: Run physical Back checks in an Android emulator
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          sudo chown "$USER" /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install 'emulator' 'platform-tools' "$image" > /dev/null
+          avdmanager create avd -n studio -k "$image" --device pixel_5 <<< no
+          emulator -avd studio -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 > emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 180 adb wait-for-device || { tail -60 emulator.log; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell getprop ro.product.cpu.abilist
+          adb install Fold-AI-Studio-Offline.apk
+          python3 scripts/core/android-back.py || { adb logcat -d -t 250 | grep -Ei "chromium|AndroidRuntime|WebView" || true; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-android-screen-check
+          path: screens
+          if-no-files-found: ignore
+          retention-days: 1
+
+  publish:
+    needs: [sign, android-back]
     if: github.ref == 'refs/heads/main' && (inputs.publish || startsWith(github.event.head_commit.message, '[release-apk] '))
     runs-on: ubuntu-latest
     permissions:
