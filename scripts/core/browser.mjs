@@ -288,8 +288,24 @@ try {
   await button('Auto-search Google').click();
   await ask('Live cricket score');
   await page.getByText(/search Google with just this question/).waitFor();
+  // Wait for the actual IndexedDB commit before tearing down this page. The UI updates
+  // synchronously, but the browser can abort an unfinished transaction on reload.
+  const lastLookup=await page.evaluate(async()=>{
+    const value=request=>new Promise((resolve,reject)=>{
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+    const db=await value(indexedDB.open('fold-studio-chats',1));
+    try {
+      const selection=await value(db.transaction('selection').objectStore('selection').get('current'));
+      const chat=await value(db.transaction('threads').objectStore('threads').get(selection.core));
+      return [chat.messages.at(-2).content,chat.messages.at(-1).lookup];
+    } finally { db.close(); }
+  });
+  assert.deepEqual(lastLookup,['Live cricket score','manual']);
   await page.reload();
   await picker.waitFor();
+  await snap('reopened');
   await page.getByText(/search Google with just this question/).waitFor();
   assert.equal(await button('Auto-search Google').getAttribute('aria-pressed'),'false');
   assert.equal(searches.length,2);
@@ -333,4 +349,12 @@ try {
     ['Current pm of India','settings','Current pm of India','Bengaluru weather']);
   console.log('Fold 2B device clock, offline, settings, reconnect and private prompt passed with scripted WebView transport');
   assert.deepEqual(errors, []);
+} catch(error) {
+  for (const p of browser.contexts().flatMap(c=>c.pages())) {
+    if (p.url().startsWith('http://127.0.0.1:4173/')) {
+      console.error('Last test screen',await p.locator('body').innerText());
+      await p.screenshot({path:'ui-checks/failure.png'});
+    }
+  }
+  throw error;
 } finally { await browser.close(); }
