@@ -625,11 +625,27 @@ async function startServer() {
   const port = Number(process.env['PORT'] || 3000);
   const httpServer = http.createServer(app);
   if (process.env['NODE_ENV'] !== 'production') {
-    const hmrConfig = process.env['DISABLE_HMR'] === 'true' ? false : { server: httpServer };
+    const hmrDisabled = process.env['DISABLE_HMR'] === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: hmrConfig },
+      server: {
+        middlewareMode: true,
+        hmr: hmrDisabled ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
+    if (hmrDisabled) {
+      // Intercept /@vite/client in HMR-disabled preview environments so Vite 8's
+      // injected client script does not open a doomed WebSocket to port 24678.
+      app.get('/@vite/client', (_req, res) => {
+        res.type('application/javascript').send(
+          'export function createHotContext() { return { accept(){}, acceptExports(){}, dispose(){}, prune(){}, invalidate(){}, on(){}, off(){}, send(){}, data: {} }; }\n' +
+          'export function injectQuery(url) { return url; }\n' +
+          'export function removeStyle(id) { const el = document.querySelector(`style[data-vite-dev-id="${id}"]`); if (el) el.remove(); }\n' +
+          'export function updateStyle(id, content) { let el = document.querySelector(`style[data-vite-dev-id="${id}"]`); if (!el) { el = document.createElement("style"); el.setAttribute("data-vite-dev-id", id); document.head.appendChild(el); } el.textContent = content; }\n' +
+          'export class ErrorOverlay {}\n'
+        );
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve('dist');
