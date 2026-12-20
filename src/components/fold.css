@@ -92,3 +92,22 @@
   .fold-dock textarea {min-height:32px;max-height:60px}
 }
 @keyframes sheet-in {from {opacity:.65;transform:translateY(15%)}}
+.fold-panel .pack-heading, .pack-line, .pack-confirm, .pack-action {display:flex;align-items:center;gap:6px}
+.fold-panel .pack-heading {justify-content:space-between;margin:18px 3px 0;font:600 16px system-ui}
+.pack-heading span,.pack-row small {font:12px/1.45 system-ui;color:var(--soft)}
+.fold-panel article {padding:10px 14px;margin-top:8px}
+.fold-panel .pack-info {margin:5px 3px 12px}
+.pack-line>div {flex:1;min-width:0}
+.pack-line strong {display:block;font:600 15px system-ui}
+.pack-row small {display:block;margin-top:3px}
+.pack-action,.pack-remove {min-height:42px;border-radius:13px;justify-content:center;flex:none}
+.fold-panel .pack-action {background:var(--accent);color:white;font-weight:600;padding-inline:14px;font-size:14px}
+.fold-panel .pack-action[data-ready=true] {color:#326351;background:#e9f4ef}
+.fold-panel .pack-remove {width:38px;display:grid;place-items:center;color:var(--soft)}
+.fold-panel .research {margin-top:7px;font-size:12px}
+.research a {color:var(--accent);text-decoration:underline}
+.pack-confirm {justify-content:end;flex-wrap:wrap;margin-top:10px;font-size:14px}
+.pack-confirm span {flex-basis:100%}
+.pack-confirm button {min-height:42px;padding:0 10px}
+.pack-confirm button:last-child {color:var(--accent);font-weight:600}
+@media(max-width:360px){.fold-panel .pack-row{padding:9px 10px}.fold-panel .pack-action{padding-inline:10px}.pack-line{gap:3px}}

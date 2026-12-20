@@ -16,7 +16,7 @@ The top arrow, Escape and Android Back share a handler. Open dialogs close first
 
 For local builds, run npm install and npm run build at the repository root. Replace the entire contents of android/app/src/main/assets/web with the new dist output before running Gradle. The checked-in WebView assets are a historical snapshot. The workflow always refreshes them.
 
-For the optional Fold2 Qwen model, see [the model guide](../models/README.md).
+For optional Qwen 1.5B, 2B, 3B and 4B downloads, see [the model guide](../models/README.md). Before building locally, save the [3B research license](https://github.com/AryanKumar1234/Fold-Studio/releases/download/qwen-chat-3b-q4km/LICENSE.txt) as android/app/src/main/assets/QWEN-3B-LICENSE.txt. CI fetches this automatically, checks its hash, then tests the signed update over the published v1.4.0 APK in an Android 15 emulator.
 
 ## Offline model
 

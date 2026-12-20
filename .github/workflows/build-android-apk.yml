@@ -70,14 +70,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Verify Fold2 engine and test the model installer
+      - name: Verify Qwen runtime and license and test the model installer
         run: |
           set -euo pipefail
           src=android/app/src/main/java/app/fold/studio
           javac -d "$RUNNER_TEMP/test" "$src/ModelPack.java" "$src/Engine.java" scripts/qwen/ModelPackTest.java
           java -cp "$RUNNER_TEMP/test" app.fold.studio.ModelPackTest
+          curl -fsSL --retry 4 https://github.com/AryanKumar1234/Fold-Studio/releases/download/qwen-chat-3b-q4km/LICENSE.txt -o android/app/src/main/assets/QWEN-3B-LICENSE.txt
+          echo 'ef52482bb785733093dc9a2e8edd8e764c77d12d8e9d8f10a80c9b547d32d0f9  android/app/src/main/assets/QWEN-3B-LICENSE.txt' | sha256sum -c -
           so=android/app/src/main/jniLibs/arm64-v8a/libfold.so
-          echo "44779a0fa5249bacfbe7bace2a2456e7bb8eb2c61fb8db9ba307e0dc2e1ce110  $so" | sha256sum -c -
+          echo "c0fb5d9450f5a777e0cda3f69e9e5c7a31ccf9bad29bcd8b303f2e781367a56b  $so" | sha256sum -c -
           nm -D "$so" | grep 'Java_app_fold_studio_Engine_run'
           nm -D "$so" | grep 'Java_app_fold_studio_Engine_stop'
 
@@ -235,7 +237,13 @@ jobs:
           adb shell wm dismiss-keyguard
           adb shell input keyevent 82
           adb shell getprop ro.product.cpu.abilist
-          adb install Fold-AI-Studio-Offline.apk
+          curl -fsSL --retry 4 https://github.com/AryanKumar1234/Fold-Studio/releases/download/v1.4.0/Fold-Studio-1.4.0.apk -o previous.apk
+          echo '9d880111d093fe8df0a6a73ac608aa212718de596b2399435ccbab8dcb3fc444  previous.apk' | sha256sum -c -
+          adb install previous.apk
+          adb shell am start -W -n ai.fold.studio/.MainActivity
+          sleep 3
+          adb install -r Fold-AI-Studio-Offline.apk
+          adb shell dumpsys package ai.fold.studio | grep 'versionName='
           python3 scripts/core/android-back.py || { adb logcat -d -t 250 | grep -Ei "chromium|AndroidRuntime|WebView" || true; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -269,10 +277,16 @@ jobs:
           cat > notes.txt <<'EOF'
           **Fold AI Studio for Android** · ARM64
 
-          - Android Back and the on-screen arrow return to the previous screen. Back closes open panels first.
-          - Fold Core training and generation run in a background worker. Chat keeps your draft when you switch screens.
-          - Refreshed chat and training layouts, smoother transitions and reduced-motion support.
-          - Open Chat and tap Install Qwen Chat 1.5B for the optional 1.12 GB offline model on Android 9+ with a current WebView.
+          Install this APK directly over v1.4.0. Keep your existing Qwen 1.5B download and local data.
+
+          Open **Chat → Fold AI** and tap **Install** next to a model. Downloads come from this repository and stay outside the APK. You can pause, resume, switch or remove models. Studio verifies each file before use.
+
+          - Qwen2.5 1.5B Instruct · 1.12 GB
+          - Qwen3.5 2B · 1.28 GB
+          - Qwen2.5 3B Instruct · 2.10 GB · [Non-commercial research or evaluation only](https://github.com/AryanKumar1234/Fold-Studio/releases/download/qwen-chat-3b-q4km/LICENSE.txt)
+          - Qwen3.5 4B · 2.74 GB · Studio joins both parts automatically.
+
+          Qwen text chat requires 64-bit ARM, Android 9+ and a current WebView. Keep Studio open during downloads. Larger models need more free memory. Fold Core remains available for training.
 
           **Upgrading from v1.3.0 or earlier** — Export your work, uninstall the previous version and install this APK. The old builds used temporary keys. Uninstalling removes downloaded models and local data. From v1.4.0 onward, Studio uses a fixed signing certificate.
           EOF

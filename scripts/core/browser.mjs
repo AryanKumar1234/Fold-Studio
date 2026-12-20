@@ -79,20 +79,36 @@ try {
   await page.context().setOffline(false);
   // Script the transport only. ModelPackTest covers the real HTTPS installer.
   await page.addInitScript(() => {
+    const packs = {};
+    for (const [id,total] of Object.entries({'15':1117320736,'2':1280835840,'3':2104932768,'4':2740937888})) {
+      const installed = id==='15' && localStorage.getItem('fold.chat.selected')==='qwen';
+      packs[id] = {installed,bytes:installed?total:0,total};
+    }
     window.FoldQwen = {
       postMessage(body) {
-        const req = JSON.parse(body);
+        const {op,id=''} = JSON.parse(body);
+        const pack = packs[id];
         const send = change => setTimeout(()=>this.onmessage({data:JSON.stringify({
-          event:'state',phase:'idle',bytes:0,total:1117320736,installed:false,error:'',...change
+          event:'state',phase:'idle',packs,id,error:'',...change
         })}),5);
-        if (req.op==='status') send({});
-        if (req.op==='install') {
-          if (!this.paused) send({phase:'download',bytes:10000000});
-          else send({installed:true,bytes:1117320736});
+        if (op==='status') send({});
+        if (op==='install') {
+          if (!pack.bytes) {
+            pack.bytes=10000000;
+            send({phase:'download'});
+          } else {
+            pack.installed=true;
+            pack.bytes=pack.total;
+            send({event:'installed'});
+          }
         }
-        if (req.op==='stop') { this.paused=true; send({bytes:10000000}); }
-        if (req.op==='chat') send({installed:true,event:'answer',text:'Bridge response received'});
-        if (req.op==='remove') send({});
+        if (op==='stop') send({});
+        if (op==='chat') send({event:'answer',text:'Response '+id});
+        if (op==='remove') {
+          pack.installed=false;
+          pack.bytes=0;
+          send({event:'removed'});
+        }
       }
     };
   });
@@ -114,19 +130,33 @@ try {
   await snap('keyboard');
   await editor.fill('');
   await page.setViewportSize({width:360,height:740});
-  await page.getByRole('button',{name:/Install Qwen Chat/}).click();
-  await snap('models');
-  await page.getByRole('button',{name:'Install Qwen',exact:true}).click();
-  await page.getByRole('button',{name:'Pause',exact:true}).click();
-  await page.getByRole('button',{name:'Resume download'}).click();
-  await page.getByText('Qwen Chat 1.5B · Offline',{exact:true}).waitFor();
-  await page.getByLabel('Message input').fill('Hello');
-  await page.getByLabel('Send message').click();
-  await page.getByText('Bridge response received').waitFor();
+  for (const id of ['15','2','3','4']) {
+    const size = id==='15'?'1.5B':id+'B';
+    await picker.click();
+    await button('Install Qwen '+size).waitFor();
+    if (id==='15') await snap('models');
+    await button('Install Qwen '+size).click();
+    await button('Pause Qwen '+size).click();
+    if (id==='4') await snap('paused');
+    await button('Resume Qwen '+size).click();
+    await page.getByText('Qwen Chat '+size+' · Offline',{exact:true}).waitFor();
+    await editor.fill('Hello');
+    await button('Send message').click();
+    await page.getByText('Response '+id,{exact:true}).waitFor();
+    console.log('Install, pause, resume and chat passed for',size);
+  }
   await picker.click();
-  await page.getByText('Remove model',{exact:true}).click();
-  await page.getByText('Confirm removal from this phone').click();
-  await page.getByRole('button',{name:'Install Qwen',exact:true}).waitFor();
-  console.log('Model picker and install, pause, resume, chat, remove UI passed with scripted transport');
+  await button('Use Qwen 2B').click();
+  await page.getByText('Response 2',{exact:true}).waitFor();
+  assert.equal(await page.getByText('Response 4',{exact:true}).count(),0);
+  await picker.click();
+  await button('Remove Qwen 3B').click();
+  await button('Remove').click();
+  await button('Install Qwen 3B').waitFor();
+  await button('Active Qwen 2B').waitFor();
+  await page.evaluate(()=>localStorage.setItem('fold.chat.selected','qwen'));
+  await page.reload();
+  await page.getByText('Qwen Chat 1.5B · Offline',{exact:true}).waitFor();
+  console.log('Isolated histories, removal and v1.4 preference passed with scripted transport');
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

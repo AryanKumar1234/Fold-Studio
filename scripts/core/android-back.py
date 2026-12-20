@@ -48,6 +48,7 @@ try:
     print('Physical Back reached Chat from Training')
     tap('Choose or install a model')
     find('Open Training')
+    screen('models')
     back()
     tap('Open navigation')
     find('Training')
