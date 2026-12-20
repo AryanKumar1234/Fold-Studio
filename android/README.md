@@ -36,3 +36,13 @@ node scripts/core/evaluate.mjs build/core --base
 Training uses 603 original prompts with ten template forms per prompt, including the original. They share 105 replies. The last phrasing on each lesson line is excluded from training. Validation measures response-token loss for those paraphrases of familiar topics. The loss cannot be compared directly with the old character model's loss. Each update samples 16 examples with replacement. The on-device training controls default to a batch of one and use standard next-token training on the editable corpus. Choose Fold Chat on the Dataset tab to reload the original trained weights.
 
 To evaluate a fresh checkpoint in the app, copy build/core/weights.bin to public/models/fold-core-1m.bin and build/core/meta.json to src/ml/pretrained-meta.json. Run `node scripts/core/check.mjs --held` for the checked-chat evaluation. Keep weights and vocabulary together. The older scripts outside scripts/core target earlier character checkpoints.
+
+## Chat history
+
+Open **Chat history** in the chat header or the navigation menu. Studio saves conversations locally starting in v1.6.0. Earlier versions kept conversations in memory. There is no earlier chat database to import. Use **New chat** to start another conversation without removing the existing one.
+
+Search titles, model names or message text. The options button beside each conversation lets you pin, rename, duplicate, archive, restore, export, share or permanently delete it. Archived conversations appear under **Archived**. Opening one restores it. Each model reopens its own selected conversation. Removing a download leaves its conversations readable. Reinstall the same model to continue.
+
+History uses IndexedDB inside the app's WebView. Only changed conversations are written. A new prompt and a finished reply save immediately, with periodic checkpoints during streaming. An interrupted reply may lose its last few tokens. Fold Core and installed Fold models work offline. Using the optional web assistant still sends prompts to its configured server. No history sync is enabled.
+
+**Export Markdown** saves a readable copy with the Android document picker. **Share** opens the system chooser. Pick a destination you trust. Deleting a chat in Studio does not remove copies you exported. Clearing app data or uninstalling Studio removes all in-app history.

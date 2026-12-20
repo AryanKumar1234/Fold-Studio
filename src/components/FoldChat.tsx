@@ -1,11 +1,10 @@
-import { memo, useEffect, useLayoutEffect, useCallback, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
+import { type Dispatch, type SetStateAction, memo, useEffect, useLayoutEffect, useCallback, useRef, useState } from 'react';
+import { Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, History, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
 import type { ChatMessage } from '../ml/types';
 import { FoldReply } from './FoldReply';
 import './fold.css';
 
-const variants = ['15','2','3','4'] as const;
-type Variant = typeof variants[number];
+import { chats, useMessages, variants, type Variant } from '../chat/conversations';
 const size = (id: Variant) => id === '15' ? '1.5B' : id+'B';
 const nameOf = (id: Variant) => 'Fold Chat '+size(id);
 const family = (id: Variant) => id === '2' || id === '4' ? 'General' : 'Instruct';
@@ -38,6 +37,9 @@ type Props = {
   checked: boolean;
   temperature: number;
   setTemperature: (temperature: number) => void;
+  selected:Variant|null;
+  setSelected:Dispatch<SetStateAction<Variant|null>>;
+  historyPanel:()=>void;
   coreMessages: ChatMessage[];
   coreBusy: boolean;
   coreSend: (text: string) => void;
@@ -73,6 +75,7 @@ const Turn = memo(function Turn({m, label, previous, edit, copy, copied}: {
     <small><img width="21" height="21" alt="" src="/icon.svg"/>{label}</small>
     {m.error ? <div className="fold-error">{m.content}</div> : <FoldReply text={m.content}/>}
     {m.streaming && <span className="fold-dot" aria-label="Generating"/>}
+    {m.interrupted && m.content !== 'Response interrupted.' && <p className="fold-limit" role="status">Response interrupted.</p>}
     {m.limited && <p className="fold-limit" role="status">Response limit reached. Ask Fold to continue from the last line.</p>}
     {!m.streaming&&<footer>
       <button onClick={()=>copy(m)}>{copied===m.id?<Check size={15}/>:<Copy size={15}/>}{copied===m.id?'Copied':copied?'Long press to copy':'Copy'}</button>
@@ -107,15 +110,19 @@ export function shortContext(history: ChatMessage[], prompt: string) {
 export function FoldChat(props: Props) {
   const [packs,setPacks] = useState<Catalog>({});
   const [job,setJob] = useState<Job>(idle);
-  const [selected,setSelected] = useState<Variant|null>(null);
-  const [histories,setHistories] = useState<Partial<Record<Variant,ChatMessage[]>>>({});
-  const history = selected ? histories[selected] ?? [] : [];
+  const {selected,setSelected} = props;
+  const current = selected ?? 'core';
+  const history = useMessages(current);
+  const conversation = chats.active(current);
   const usingPack = selected !== null;
   const model = selected ? nameOf(selected) : props.coreName;
   const [pending,setPending] = useState(false);
   const [open,setOpen] = useState(false);
   const [confirmRemove,setConfirmRemove] = useState<Variant|null>(null);
-  const [draft,setDraft] = useState('');
+  const draftKey = conversation?.id ?? 'new-'+current;
+  const [drafts,setDrafts] = useState<Record<string,string>>({});
+  const draft = drafts[draftKey]??'';
+  const setDraft = useCallback((value:string)=>setDrafts(prev=>({...prev,[draftKey]:value})),[draftKey]);
   const [copied,setCopied] = useState('');
   const [intent,setIntent] = useState('Chat');
   const [language,setLanguage] = useState('Web');
@@ -134,14 +141,19 @@ export function FoldChat(props: Props) {
   const edit = useCallback((value:string) => {
     setDraft(value);
     editor.current?.focus();
-  }, []);
+  }, [setDraft]);
   const messages = usingPack ? history : props.coreMessages;
   const locked = pending || job.phase !== 'idle';
-  const busy = usingPack ? locked : props.coreBusy;
+  const missing = !!selected && !packs[selected]?.installed;
+  const busy = usingPack ? locked || missing : props.coreBusy;
   const installing = job.phase === 'download' || job.phase === 'verify';
   const partial = variants.find(id => !packs[id]?.installed && (packs[id]?.bytes ?? 0) > 0);
   const transfer = installing && job.id ? job.id : partial;
   const transferPack = transfer && packs[transfer];
+  useLayoutEffect(()=>{
+    follow.current=true;
+    setShowLatest(false);
+  },[draftKey]);
   const openModels = () => { setConfirmRemove(null); setOpen(true); };
   const useModel = useCallback((id:Variant|null) => {
     if (!id) post('release');
@@ -151,7 +163,7 @@ export function FoldChat(props: Props) {
     setShowLatest(false);
     follow.current = true;
     try { localStorage.setItem('fold.chat.selected',id ?? 'core'); } catch { /* session only */ }
-  }, []);
+  }, [setSelected]);
 
   useEffect(() => {
     if (!native) return;
@@ -170,14 +182,13 @@ export function FoldChat(props: Props) {
             saved = '15';
             try { localStorage.setItem('fold.chat.selected',saved); } catch { /* session only */ }
           }
-          const chosen = variants.find(key => saved === key && next.packs?.[key]?.installed);
+          const chosen = variants.find(key => saved === key && (next.packs?.[key]?.installed || !!chats.active(key)));
           setSelected(chosen ?? (!saved && next.packs['15']?.installed ? '15' : null));
         }
       }
       if (!id) return;
       if (event === 'installed') { useModel(id); return; }
       if (event === 'removed') {
-        setHistories(prev => ({...prev,[id]:[]}));
         setSelected(current => current === id ? null : current);
         try { if (localStorage.getItem('fold.chat.selected') === id) localStorage.setItem('fold.chat.selected','core'); }
         catch { /* session only */ }
@@ -186,18 +197,17 @@ export function FoldChat(props: Props) {
       if (event === 'state') return;
       const streaming = event === 'stream';
       setPending(streaming);
-      setHistories(prev => {
-        const messages = prev[id] ?? [];
+      chats.update(id,messages => {
         const item = messages[messages.length-1];
-        if (!item?.streaming) return prev;
+        if (!item?.streaming) return messages;
         const answer = {...item, streaming, limited:next.limited, error:event==='failed'||(event==='stopped' && !item.content),
           content:streaming ? item.content+(next.text ?? '') : event==='stopped' ? (item.content || 'Stopped.') : next.text || error || 'No response.'};
-        return {...prev,[id]:[...messages.slice(0,-1),answer]};
+        return [...messages.slice(0,-1),answer];
       });
     };
     post('status');
     return () => { native.onmessage = null; };
-  }, [useModel]);
+  }, [useModel,setSelected]);
 
   useEffect(() => {
     if (open && !panel.current?.open) panel.current?.showModal();
@@ -240,7 +250,7 @@ export function FoldChat(props: Props) {
     setPending(true);
     const updated:ChatMessage[] = [...history, {id:'u'+id,role:'user',content:text},
       {id:'a'+id,role:'assistant',content:'',streaming:true}];
-    setHistories(prev=>({...prev,[selected]:updated}));
+    chats.update(selected,()=>updated);
     post('chat',selected,shortContext(history,prompt));
   }
 
@@ -254,10 +264,11 @@ export function FoldChat(props: Props) {
     <header className="fold-top">
       <button aria-label="Open navigation" className="md:invisible" onClick={props.menu}><Menu size={22}/></button>
       <button className="fold-badge" onClick={openModels} aria-label="Choose or install a model">
-        <b>Fold AI <ChevronDown size={15}/></b>
+        <b><span>{conversation?.title || 'Fold AI'}</span><ChevronDown size={15}/></b>
         <small>{usingPack ? model : props.coreName} · Offline</small>
       </button>
-      <button aria-label="New chat" disabled={busy} onClick={()=>{selected?setHistories(prev=>({...prev,[selected]:[]})):props.clearCore();follow.current=true;setShowLatest(false);setDraft('');setIntent('Chat');}}><SquarePen size={21}/></button>
+      <button aria-label="Chat history" onClick={props.historyPanel}><History size={20}/></button>
+      <button aria-label="New chat" disabled={pending || props.coreBusy} onClick={()=>{selected?chats.fresh(selected):props.clearCore();follow.current=true;setShowLatest(false);setDraft('');setIntent('Chat');}}><SquarePen size={21}/></button>
     </header>
     {props.training && <button className="fold-running" onClick={props.showTraining}><Activity size={16}/>Training in progress<ArrowUpRight size={16}/></button>}
     <div className="fold-thread" ref={thread} aria-live="polite" onScroll={e=>{
@@ -286,7 +297,8 @@ export function FoldChat(props: Props) {
         copied={copied===m.id || copied==='failed'+m.id ? copied : ''}/>)}
     </div>
     {showLatest && messages.length>0 && <div className="fold-jump"><button aria-label="Jump to latest" onClick={toLatest}><ArrowDown size={18}/></button></div>}
-    {native && (transfer || !selected || messages.length===0 || job.error) && <button className="fold-download" onClick={openModels}>
+    {missing && <button className="fold-download" onClick={openModels}><Download size={16}/>Install {model} to continue this chat</button>}
+    {native && !missing && (transfer || !selected || messages.length===0 || job.error) && <button className="fold-download" onClick={openModels}>
       <Download size={16}/>{transfer && transferPack ?
         'Fold '+size(transfer)+' · '+(job.phase==='verify'?'Verifying':installing?'Downloading':'Paused')+' '+percent(transferPack)
         : job.error ? 'Check model status' : 'Fold models · 1.5B, 2B, 3B, 4B'}
@@ -359,7 +371,7 @@ export function FoldChat(props: Props) {
           </>}
           {target && job.error && <p role="alert" className="fold-error">{job.error}</p>}
           {confirmRemove===id && <div className="pack-confirm">
-            <span>{pack.installed ? 'Remove Fold '+size(id)+' and its chat?' : 'Discard this partial download?'}</span>
+            <span>{pack.installed ? 'Remove Fold '+size(id)+'? Your saved chats will stay on this device.' : 'Discard this partial download?'}</span>
             <button onClick={()=>setConfirmRemove(null)}>Cancel</button>
             <button disabled={locked} onClick={()=>{setConfirmRemove(null);post('remove',id);}}>Remove</button>
           </div>}

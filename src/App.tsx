@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowLeft, ArrowUpRight,
+  Activity, ArrowLeft, ArrowUpRight, History,
   Database,
   GitFork,
   Layers,
@@ -21,6 +21,8 @@ import { ArchitectureView } from './components/ArchitectureView';
 import { DatasetView } from './components/DatasetView';
 import { PlaygroundView } from './components/PlaygroundView';
 import { RepositoryView } from './components/RepositoryView';
+import { chats, useMessages, useStorage, type Conversation, type Variant } from './chat/conversations';
+import { ChatHistory } from './chat/ChatHistory';
 import { FoldChat } from './components/FoldChat';
 import { ChatView, type AssistantSpecialty, type ChatEngineMode } from './components/ChatView';
 import { PWAInstallButton } from './components/PWAInstallButton';
@@ -140,8 +142,28 @@ export default function App() {
   const [ghLogin, setGhLogin] = useState<string | null>(null);
   const localScreen = activeTab === 'chat' && chatMode === 'local';
   const [assistantSpecialty, setAssistantSpecialty] = useState<AssistantSpecialty>('android');
-  const [assistantMessages, setAssistantMessages] = useState<ChatMessage[]>([]);
-  const [localChatMessages, setLocalChatMessages] = useState<ChatMessage[]>([]);
+  const storage = useStorage();
+  const assistantMessages = useMessages('assistant');
+  const localChatMessages = useMessages('core');
+  const setAssistantMessages = (next:(prev:ChatMessage[])=>ChatMessage[]) => chats.update('assistant',next);
+  const setLocalChatMessages = (next:(prev:ChatMessage[])=>ChatMessage[]) => chats.update('core',next);
+  const [selected,setSelected] = useState<Variant|null>(null);
+  const [showHistory,setShowHistory] = useState(false);
+  const currentModel = chatMode==='assistant'?'assistant':selected??'core';
+  const viewHistory = () => { setMobileNavOpen(false); setShowHistory(true); };
+  const openChat = (chat?:Conversation) => {
+    if (chat) {
+      if (!chats.select(chat)) return;
+    } else chats.fresh(currentModel);
+    const model = chat?.model ?? currentModel;
+    if (model!=='assistant') {
+      setSelected(model==='core'?null:model);
+      try { localStorage.setItem('fold.chat.selected',model); } catch { /* session only */ }
+    }
+    setChatMode(model==='assistant'?'assistant':'local');
+    navigate('chat');
+    setShowHistory(false);
+  };
   const [chatTemperature, setChatTemperature] = useState(0.25);
   const [isAssistantStreaming, setIsAssistantStreaming] = useState(false);
   const [isLocalGenerating, setIsLocalGenerating] = useState(false);
@@ -257,7 +279,7 @@ export default function App() {
     if (pretrained) setTrainingConfig(DEFAULT_TRAINING_CONFIG);
     setModelConfig(config);
     setIsLoadingWeights(true);
-    setLocalChatMessages([]);
+    chats.fresh('core');
     setSession({config, chars:nextTok.chars, pretrained});
   }
 
@@ -316,6 +338,7 @@ export default function App() {
   }, [activeTab, attention, sampling, isLoadingWeights, handleRefreshAttention, prompt]);
 
   const handleSendChatMessage = async (text: string) => {
+    if (!chats.ready) return;
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       role: 'user',
@@ -485,6 +508,7 @@ export default function App() {
       <button aria-label="Close navigation" className="md:hidden" onClick={() => setMobileNavOpen(false)}><X size={20}/></button>
     </div>
     <nav aria-label="Workspace sections">
+      <button onClick={viewHistory} disabled={!chats.ready}><History size={19}/>Chat history</button>
       {NAV_ITEMS.map(({id,label,icon:Icon}) => <button key={id}
           aria-current={activeTab === id ? 'page' : undefined} onClick={() => navigate(id)}>
         <Icon size={19}/>{label}
@@ -494,12 +518,13 @@ export default function App() {
     <footer>
       <strong>{session.config.name}</strong>
       <span>{parameterCount.toLocaleString()} parameters · Step {step}</span>
-      <span>{ghConnected && ghLogin ? 'GitHub · '+ghLogin : 'Fold AI Studio · 1.5.1'}</span>
+      <span>{ghConnected && ghLogin ? 'GitHub · '+ghLogin : 'Fold AI Studio · 1.6.0'}</span>
     </footer>
   </>;
 
   return (
     <div className="studio">
+      {showHistory && <ChatHistory close={()=>setShowHistory(false)} open={openChat} start={()=>openChat()} current={chats.active(currentModel)?.id}/>}
       <aside className="studio-nav studio-side">{navigation}</aside>
       <dialog className="studio-nav studio-drawer" ref={drawer} aria-label="Navigation"
         onClose={() => setMobileNavOpen(false)}
@@ -515,13 +540,17 @@ export default function App() {
             onClick={() => { pause(); navigate('repository'); }}>Export <ArrowUpRight size={16}/></button>}
           <button aria-label="Open navigation" className="md:hidden" onClick={() => setMobileNavOpen(true)}><Menu size={21}/></button>
         </header>}
+        {storage && <div role="alert" className="studio-notice">{storage}</div>}
         {operationError && <div role="alert" className="studio-notice">{operationError}
           <button onClick={()=>setOperationError('')} aria-label="Dismiss"><X size={16}/></button></div>}
         {loadError && <div role="alert" className="studio-notice">Couldn’t load the offline model.
           <button onClick={() => setSession({...session})}>Retry</button></div>}
         <main className="studio-content">
           <div hidden={!localScreen} className="chat-page">
-            <FoldChat
+            {chats.ready && <FoldChat
+              selected={selected}
+              setSelected={setSelected}
+              historyPanel={viewHistory}
               menu={() => setMobileNavOpen(true)}
               assistant={() => setChatMode('assistant')}
               coreName={session.config.name}
@@ -533,9 +562,9 @@ export default function App() {
               training={isTraining}
               coreBusy={isLocalGenerating || isLoadingWeights}
               coreSend={text => { void handleSendChatMessage(text); }}
-              clearCore={() => setLocalChatMessages([])}
+              clearCore={() => chats.fresh('core')}
               showTraining={() => navigate('training')}
-            />
+            />}
           </div>
           {!localScreen && <div key={activeTab} className="studio-page">
           {activeTab === 'training' && (
@@ -569,6 +598,7 @@ export default function App() {
 
           {activeTab === 'chat' && chatMode === 'assistant' && (
             <ChatView
+              key={chats.active('assistant')?.id ?? 'new'}
               checkedChat={checkedChat}
               mode={chatMode}
               onChangeMode={setChatMode}
@@ -594,8 +624,8 @@ export default function App() {
                 void handleSendChatMessage(msg);
               }}
               onClearChat={() => {
-                if (chatMode === 'assistant') setAssistantMessages([]);
-                else setLocalChatMessages([]);
+                if (chatMode === 'assistant') chats.fresh('assistant');
+                else chats.fresh('core');
               }}
               onQuickTrain={handleQuickTrain}
               onAddBuildFile={handleAddBuildFile}

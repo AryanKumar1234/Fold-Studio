@@ -243,8 +243,8 @@ jobs:
           adb shell wm dismiss-keyguard
           adb shell input keyevent 82
           adb shell getprop ro.product.cpu.abilist
-          curl -fsSL --retry 4 https://github.com/AryanKumar1234/Fold-Studio/releases/download/v1.5.0/Fold-Studio-1.5.0.apk -o previous.apk
-          echo 'd446d7b606cd69700705a3d01511c0b5ec6f539d0948119edff97ca5de3ebc4c  previous.apk' | sha256sum -c -
+          curl -fsSL --retry 4 https://github.com/AryanKumar1234/Fold-Studio/releases/download/v1.5.1/Fold-Studio-1.5.1.apk -o previous.apk
+          echo '76cd63991031a9b32ab39c2b5ebc0fcd035f6cb41893bf4973fc482f4195e96c  previous.apk' | sha256sum -c -
           adb install previous.apk
           adb shell am start -W -n ai.fold.studio/.MainActivity
           sleep 3
@@ -283,7 +283,11 @@ jobs:
           cat > notes.txt <<'EOF'
           **Fold AI Studio for Android** · ARM64
 
-          Install directly over v1.5.0 or v1.4.0 to keep existing models, paused downloads and local data.
+          Install directly over v1.5.1, v1.5.0 or v1.4.0 to keep models, paused downloads and local data.
+
+          Open **Chat history** from the chat header or navigation menu. Search titles and messages, pin or rename chats, duplicate, archive and restore them. Use **Export Markdown** to save a separate copy, or **Share** to open the system picker. Permanent deletion asks for confirmation.
+
+          Studio saves conversations on this device starting with v1.6.0. Earlier versions had no persistent history to import. Removing a model keeps its chats readable. Uninstalling Studio or clearing its app data removes local history.
 
           - Fold Chat 1.5B, 2B, 3B and 4B now generate past opening code fences and HTML tags. Tap **Copy code** to copy a block without surrounding text.
           - Follow-up requests reuse the active model for up to a minute. The app releases the cache in the background and when memory runs low.

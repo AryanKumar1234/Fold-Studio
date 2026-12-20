@@ -20,7 +20,7 @@ export function useStudioNavigation(online: boolean, returnToLocal: () => void) 
   const back = useCallback(() => {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
     if (dialog) {
-      dialog.close();
+      if (dialog.dispatchEvent(new Event("cancel", {cancelable:true}))) dialog.close();
       return true;
     }
     if (mobileNavOpen) { setMobileNavOpen(false); return true; }

@@ -118,5 +118,6 @@ export interface ChatMessage {
   temperature?: number;
   streaming?: boolean;
   limited?: boolean;
+  interrupted?: boolean;
   error?: boolean;
 }

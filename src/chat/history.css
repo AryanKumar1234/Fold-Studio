@@ -1,0 +1,49 @@
+.chat-history {background:#faf9f6;color:var(--ink);border:0;max-width:100%;width:min(480px,100vw);max-height:91dvh;margin:auto;padding:12px 17px 16px;border-radius:25px;font:15px system-ui;overflow:auto}
+.chat-history[open] {display:flex;flex-direction:column;animation:rise .22s var(--ease)}
+.chat-history::backdrop {background:rgb(42 32 21 / 36%)}
+.chat-history button {display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer;font-weight:500}
+.chat-history button:disabled {opacity:.48;cursor:default}
+.chat-history button:active {opacity:.6}
+.chat-history header,.history-tools>div,.history-row,.history-details footer,.history-local {display:flex;align-items:center;gap:6px}
+.chat-history header h2 {font:normal 26px Georgia,serif;flex:1}
+.chat-history header button,.history-row button:last-child {width:44px;justify-content:center;flex:none}
+.history-tools label,.history-details input {display:flex;align-items:center;background:white;border-radius:14px;border:1px solid var(--line);padding:0 12px;height:46px;gap:10px;margin-top:10px}
+.history-tools label:focus-within {border-color:var(--accent)}
+.history-tools input,.history-details input {font-size:16px;width:100%;min-width:0;outline:0}
+.history-tools>div {margin:9px 0 4px}
+.history-tools button {padding:0 9px;font-size:14px;color:var(--soft);border-radius:12px}
+.history-tools button[aria-pressed=true] {background:#edeae4;color:var(--ink)}
+.history-tools button:last-child {color:var(--accent);margin-left:auto;gap:5px}
+.history-list {overflow-y:auto;overscroll-behavior:contain;min-height:100px;height:54dvh}
+.history-list h3 {font-size:12px;color:var(--soft);font-weight:600;padding:14px 10px 5px}
+.history-row {border-radius:14px;padding-left:11px}
+.history-row[data-current=true] {background:#f2eae4}
+.history-row button:first-child {flex:1;min-width:0;display:block;text-align:left;padding-block:11px}
+.history-row strong,.history-row small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
+.history-row strong svg {display:inline;color:var(--accent);margin-right:6px}
+.chat-history small,.history-local {font-size:12px;color:var(--soft);margin-top:4px}
+.history-local {justify-content:center;border-top:1px solid var(--line);padding-top:12px}
+.history-empty {display:grid;justify-items:center;text-align:center;gap:9px;color:var(--soft);padding:55px 16px}
+.history-empty h3 {font:22px Georgia,serif;color:var(--ink)}
+.history-details {padding:12px 4px;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.history-details strong,.history-details small {display:block}
+.history-details strong {font-size:17px}
+.history-actions {margin-top:18px;border-top:1px solid var(--line);padding-top:5px}
+.history-actions button {width:100%;font-size:15px;gap:14px;min-height:47px}
+.history-actions svg {width:18px;height:18px}
+.history-details p {margin:18px 0}
+.history-remove {color:#b34128}
+.history-details footer {justify-content:end;margin-top:16px}
+.history-details footer button {padding:0 15px;border-radius:13px}
+.history-primary,.history-danger {background:#ab4024;color:white}
+.history-danger {background:#a63325}
+.fold-chat .fold-top {gap:0}
+.fold-chat .fold-top .fold-badge {min-width:0;overflow:hidden}
+.fold-badge b {max-width:100%}
+.fold-badge b span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.fold-badge b svg {flex-shrink:0}
+@media(max-width:640px) {
+  .chat-history {margin:auto 0 0;max-width:none;width:100%;border-radius:25px 25px 0 0}
+  .chat-history[open] {animation:sheet-in .22s var(--ease)}
+}
+@media(max-width:350px){.history-tools button {padding:0 5px;font-size:13px}.chat-history {padding-inline:12px}}

@@ -226,6 +226,7 @@ export function ChatView({
           {messages.length > 0 && (
             <button
               type="button"
+              disabled={isResponding}
               onClick={() => {
                 setPreview(null);
                 onClearChat();
@@ -233,7 +234,7 @@ export function ChatView({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              Clear
+              New chat
             </button>
           )}
         </div>
