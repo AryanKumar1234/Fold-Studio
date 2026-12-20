@@ -1,0 +1,52 @@
+name: Publish Qwen Chat model
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/qwen-pack.yml']
+permissions:
+  contents: read
+concurrency:
+  group: qwen-model-pack
+  cancel-in-progress: false
+jobs:
+  release-model:
+    if: github.ref == 'refs/heads/main' && github.repository == 'AryanKumar1234/Fold-Studio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    env:
+      TAG: qwen-chat-1.5b-q4km
+      FILE: qwen2.5-1.5b-instruct-q4_k_m.gguf
+      HASH: 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download the same pinned chat weights as Fold2
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 4 --retry-all-errors --connect-timeout 30 --proto '=https' --proto-redir '=https' \
+            "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/$FILE?download=true" -o "$FILE"
+          echo "$HASH  $FILE" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          test "$(stat -c%s "$FILE")" = 1117320736
+          test "$(head -c4 "$FILE")" = GGUF
+      - name: Publish a separate model pack without moving Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --latest=false --target "$GITHUB_SHA" \
+              --title "Qwen Chat 1.5B · optional offline model" --notes-file models/QWEN-NOTICE.md \
+              "$FILE" SHA256SUMS models/QWEN-LICENSE.txt models/QWEN-NOTICE.md
+          fi
+          gh release view "$TAG" --json url,assets
+          test "$(gh release view "$TAG" --json assets -q '.assets[] | select(.name | endswith(".gguf")) | .digest')" = "sha256:$HASH"
+      - name: Check public installer access and resumable ranges
+        run: |
+          curl --retry 4 --retry-delay 5 --retry-all-errors -fsSL --range 0-3 --max-filesize 4 \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$FILE" -o magic
+          test "$(cat magic)" = GGUF
