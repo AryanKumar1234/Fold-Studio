@@ -4,6 +4,11 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a signed APK on GitHub Releases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,14 +21,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 20
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install web dependencies and build offline bundle
         run: |
           npm install --no-audit --no-fund
+          npx --no-install tsx --test src/ml/transformer.test.ts
           npm run build
           rm -rf android/app/src/main/assets/web
           mkdir -p android/app/src/main/assets/web
@@ -67,22 +76,88 @@ jobs:
 
       - name: Build offline Fold AI Studio APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
-      - name: Verify and stage APK artifact
+      - name: Check offline assets and stage unsigned APK
         run: |
-          mkdir -p dist-apk
-          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "${APK_PATH}" ]; then
-            echo "Expected APK not found at ${APK_PATH}"
-            exit 1
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          unzip -tq "$apk"
+          unzip -p "$apk" assets/web/models/fold-core-1m.bin | cmp - public/models/fold-core-1m.bin
+          unzip -p "$apk" assets/web/index.html | cmp - dist/index.html
+          node -e "const m=require('./src/ml/pretrained-meta.json'); if (require('fs').statSync('public'+m.weightsUrl).size !== m.parameterCount*4) process.exit(1)"
+          cp "$apk" "$RUNNER_TEMP/studio.apk"
+
+      - name: Sign and verify release build
+        env:
+          KEYSTORE: ${{ secrets.STUDIO_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.STUDIO_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.STUDIO_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.STUDIO_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/studio.jks"
+          trap 'rm -f "$key"' EXIT
+          if [[ -n "$KEYSTORE$STORE_PASS$KEY_PASS$KEY_ALIAS" ]]; then
+            : "${KEYSTORE:?}" "${STORE_PASS:?}" "${KEY_ALIAS:?}"
+            export KEY_PASS="${KEY_PASS:-$STORE_PASS}"
+            printf '%s' "$KEYSTORE" | base64 -d > "$key"
+            note="Signed with the configured Fold Studio key."
+          else
+            export STORE_PASS="$(openssl rand -hex 24)"
+            export KEY_PASS="$STORE_PASS" KEY_ALIAS=studio
+            keytool -genkeypair -keystore "$key" -alias "$KEY_ALIAS" -storepass:env STORE_PASS -keypass:env KEY_PASS -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=Fold AI Studio"
+            note="Signed with a one-time key. Future versions signed with another key require uninstalling this build first. Export any local work before uninstalling."
           fi
-          cp "${APK_PATH}" dist-apk/Fold-AI-Studio-Offline.apk
-          ls -lh dist-apk/Fold-AI-Studio-Offline.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p dist-apk
+          apk=dist-apk/Fold-AI-Studio-Offline.apk
+          "$tools/zipalign" -f -p 4 "$RUNNER_TEMP/studio.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -p 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep "^package: name='ai.fold.studio'" "$RUNNER_TEMP/badging"
+          version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging")
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$note" >> "$GITHUB_STEP_SUMMARY"
+          echo "signing=$note" >> "$GITHUB_OUTPUT"
+          (cd dist-apk && sha256sum Fold-AI-Studio-Offline.apk | tee SHA256SUMS)
+        id: sign
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Fold-AI-Studio-Offline-APK
-          path: dist-apk/Fold-AI-Studio-Offline.apk
+          path: |
+            dist-apk/Fold-AI-Studio-Offline.apk
+            dist-apk/SHA256SUMS
           retention-days: 30
+
+    outputs:
+      version: ${{ steps.sign.outputs.version }}
+      signing: ${{ steps.sign.outputs.signing }}
+
+  publish:
+    needs: build-apk
+    if: github.ref == 'refs/heads/main' && (inputs.publish || startsWith(github.event.head_commit.message, '[release-apk] '))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fold-AI-Studio-Offline-APK
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build-apk.outputs.version }}
+          SIGNING: ${{ needs.build-apk.outputs.signing }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          printf 'Offline Android app with Fold Core 1M. Requires Android 7.0 or newer.\n\n%s\n\nSHA-256\n%s\n' "$SIGNING" "$(cat SHA256SUMS)" > notes.txt
+          gh release create "v$VERSION" Fold-AI-Studio-Offline.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Fold AI Studio $VERSION" --notes-file notes.txt
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json url,assets
