@@ -11,8 +11,8 @@ android {
         applicationId = "ai.fold.studio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.6.0"
+        versionCode = 8
+        versionName = "1.6.1"
     }
 
     packaging { jniLibs.keepDebugSymbols += "**/libfold.so" }

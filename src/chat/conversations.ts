@@ -117,6 +117,15 @@ class Conversations {
       pinned:old?.pinned??false,archived:false,updated:Date.now()});
     this.save(id,busy(old) && !!messages.at(-1)?.streaming);
   }
+  // The search result can arrive after switching chats. Update only the original
+  // turn, without changing selection or resurrecting deleted conversations.
+  lookupResult(id:string,answerId:string,lookup:NonNullable<ChatMessage['lookup']>,content:string) {
+    const chat=this.get(id);
+    if (!chat || !chat.messages.some(m=>m.id===answerId && m.lookup)) return;
+    const messages=chat.messages.map(m=>m.id===answerId ? {...m,lookup,content}:m);
+    this.rows.set(id,{...chat,messages});
+    this.save(id);
+  }
   fresh(model:Model) {
     const old = this.active(model);
     if (!old) return;

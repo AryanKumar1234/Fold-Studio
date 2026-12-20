@@ -13,7 +13,7 @@ public final class FoldPrompt {
     public static String format(String id, String... turns) {
         if (turns.length < 1 || turns.length > 13 || turns.length % 2 == 0)
             throw new IllegalArgumentException("Expected alternating messages ending with the user.");
-        StringBuilder prompt = new StringBuilder("<|im_start|>system\nYou are Fold, an offline assistant. Give direct, helpful answers.");
+        StringBuilder prompt = new StringBuilder("<|im_start|>system\nYou are Fold, an offline assistant. Give direct, helpful answers. Never guess current facts or claim to have searched online. If live information is needed, explain that you are offline and ask the user to connect to the internet.");
         if (code(turns[turns.length-1])) {
             prompt.append(" For code requests, give complete runnable code first in a single fenced block with the language. Keep it concise. Avoid placeholders.");
         }

@@ -1,6 +1,8 @@
 import { type Dispatch, type SetStateAction, memo, useEffect, useLayoutEffect, useCallback, useRef, useState } from 'react';
-import { Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, History, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
+import { Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, Globe, History, Search, Wifi, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
 import type { ChatMessage } from '../ml/types';
+import { liveRoute } from '../chat/live';
+import { internetSettings, replyToLive, searchQuestion } from '../chat/google';
 import { FoldReply } from './FoldReply';
 import './fold.css';
 
@@ -66,7 +68,8 @@ const coreStarters: readonly Starter[] = [
   ['Can you run offline?', BookOpen, 'Can you run offline?'],
 ] as const;
 
-const Turn = memo(function Turn({m, label, previous, edit, copy, copied}: {
+const Turn = memo(function Turn({m, label, previous, edit, copy, copied, chatId}: {
+  chatId?:string;
   m:ChatMessage; label:string; previous?:string; edit:(text:string)=>void;
   copy:(message:ChatMessage)=>void; copied:string;
 }) {
@@ -74,6 +77,11 @@ const Turn = memo(function Turn({m, label, previous, edit, copy, copied}: {
   return <article className="fold-turn">
     <small><img width="21" height="21" alt="" src="/icon.svg"/>{label}</small>
     {m.error ? <div className="fold-error">{m.content}</div> : <FoldReply text={m.content}/>}
+    {m.lookup && chatId && <div className="live-actions">
+      <button onClick={()=>searchQuestion(chatId,m.id)}><Search size={16}/>Search Google</button>
+      {m.lookup==='offline' && window.FoldSearch &&
+        <button onClick={internetSettings}><Wifi size={16}/>Internet settings</button>}
+    </div>}
     {m.streaming && <span className="fold-dot" aria-label="Generating"/>}
     {m.interrupted && m.content !== 'Response interrupted.' && <p className="fold-limit" role="status">Response interrupted.</p>}
     {m.limited && <p className="fold-limit" role="status">Response limit reached. Ask Fold to continue from the last line.</p>}
@@ -89,7 +97,7 @@ export function shortContext(history: ChatMessage[], prompt: string) {
   let length = prompt.length;
   for (let i = history.length - 1; i >= 1 && turns.length < 13; i -= 2) {
     const user = history[i-1], answer = history[i];
-    if (answer.error || answer.streaming || !answer.content) continue;
+    if (answer.error || answer.streaming || answer.lookup || answer.deviceClock || !answer.content) continue;
     length += user.content.length + answer.content.length;
     if (length > 3800) {
       // A long file should not erase all context for a follow-up or continuation.
@@ -124,6 +132,13 @@ export function FoldChat(props: Props) {
   const draft = drafts[draftKey]??'';
   const setDraft = useCallback((value:string)=>setDrafts(prev=>({...prev,[draftKey]:value})),[draftKey]);
   const [copied,setCopied] = useState('');
+  const [autoSearch,setAutoSearch] = useState(()=>{
+    try { return localStorage.getItem('fold.search.auto')!=='off'; } catch { return false; }
+  });
+  const toggleSearch = () => {
+    setAutoSearch(!autoSearch);
+    try { localStorage.setItem('fold.search.auto',autoSearch?'off':'on'); } catch { /* session only */ }
+  };
   const [intent,setIntent] = useState('Chat');
   const [language,setLanguage] = useState('Web');
   const thread = useRef<HTMLDivElement>(null);
@@ -241,6 +256,12 @@ export function FoldChat(props: Props) {
     const text = draft.trim();
     if (busy || !text) return;
     follow.current = true;
+    const route = (!usingPack || intent==='Chat') ? liveRoute(text) : null;
+    if (route) {
+      setDraft('');
+      replyToLive(current,text,route,autoSearch);
+      return;
+    }
     if (!usingPack) { props.coreSend(text); setDraft(''); return; }
     if (!selected || !packs[selected]?.installed || locked) return;
     const prompt = intent === 'Chat' ? text : intent === 'Plan' ? 'Plan the following project step by step. '+text :
@@ -292,7 +313,7 @@ export function FoldChat(props: Props) {
           }}><Icon size={19}/>{label}<ArrowUpRight size={16}/></button>)}
         </div>}
       </div>}
-      {messages.map((m,i)=><Turn key={m.id} m={m} label={selected ? nameOf(selected) : m.source || props.coreName}
+      {messages.map((m,i)=><Turn key={m.id} m={m} chatId={conversation?.id} label={m.lookup || m.deviceClock ? m.source || 'Fold' : selected ? nameOf(selected) : m.source || props.coreName}
         previous={i===messages.length-1 ? messages[i-1]?.content : undefined} edit={edit} copy={copy}
         copied={copied===m.id || copied==='failed'+m.id ? copied : ''}/>)}
     </div>
@@ -317,6 +338,9 @@ export function FoldChat(props: Props) {
         {usingPack && intent==='Code'? <select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value)}>
           <option>Web</option><option>Kotlin</option><option>Java</option><option>Python</option>
         </select>:<button className="fold-model" onClick={openModels}>{selected?'Fold '+size(selected):props.coreName} <ChevronDown size={14}/></button>}
+        {(!usingPack || intent==='Chat') && <button className="live-switch" aria-pressed={autoSearch}
+          title="Open Google automatically for live questions" aria-label="Auto-search Google" onClick={toggleSearch}>
+          <Globe size={16}/><span>{autoSearch?'Auto':'Off'}</span></button>}
         {selected && (pending || job.phase === 'generating') ? <button className="fold-send" aria-label="Stop generation" onClick={()=>post('stop',selected)}><Square size={15} fill="currentColor"/></button>:
           <button className="fold-send" disabled={!draft.trim()||busy} aria-label="Send message" onClick={submit}><ArrowUp size={23}/></button>}
       </footer>
@@ -327,6 +351,10 @@ export function FoldChat(props: Props) {
         if(e.clientY<b.top||e.clientX<b.left||e.clientX>b.right||e.clientY>b.bottom) setOpen(false);
       }} aria-label="Models">
       <header><h2>Models</h2><button onClick={()=>setOpen(false)} aria-label="Close models"><X size={21}/></button></header>
+      <label className="live-option">
+        <span><b>Auto-search Google</b><small>Open Google for live questions. Only the current question is shared. Dates and times use your device clock.</small></span>
+        <input type="checkbox" checked={autoSearch} onChange={toggleSearch} aria-label="Open Google for live questions"/>
+      </label>
       <article data-selected={!usingPack}>
         <button className="fold-choice" disabled={pending} onClick={()=>useModel(null)}>{props.coreName}{!usingPack&&<Check size={18}/>}</button>
         <p>Built in · Train and inspect this model in Studio.</p>

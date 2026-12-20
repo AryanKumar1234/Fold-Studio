@@ -249,5 +249,88 @@ try {
   await back();
   await panel.waitFor({state:'hidden'});
   console.log('Local model history, pins and Fold Core threads survived a full reload');
+  const ask=async text=>{ await editor.fill(text); await button('Send message').click(); };
+  const searches=[];
+  // Intercept before any connection to Google. No test prompt leaves this browser.
+  await page.context().route('https://www.google.com/**',async route=>{
+    searches.push(route.request().url());
+    await route.fulfill({contentType:'text/plain',body:'Test results'});
+  });
+  await button('New chat').click();
+  await page.context().setOffline(true);
+  await page.waitForFunction(()=>!navigator.onLine);
+  await ask('Today’s date');
+  await page.getByText('Device clock',{exact:true}).waitFor();
+  const today=await page.evaluate(()=>new Intl.DateTimeFormat('en-GB',{year:'numeric',month:'long',day:'numeric',weekday:'long'}).format(new Date()));
+  await page.getByText(today,{exact:true}).waitFor();
+  await ask('Current pm of India');
+  await page.getByText(/Connect to Wi-Fi or mobile data/).waitFor();
+  await snap('offline');
+  assert.equal(searches.length,0);
+  await page.context().setOffline(false);
+  await page.waitForFunction(()=>navigator.onLine);
+  assert.equal(searches.length,0);
+  const popup=page.context().waitForEvent('page',{timeout:10000});
+  await button('Search Google').click();
+  const result=await popup;
+  await result.waitForLoadState();
+  const urlSent=new URL(searches[0]);
+  assert.deepEqual([...urlSent.searchParams.entries()],[['q','Current pm of India']]);
+  await result.close();
+  await page.bringToFront();
+  const automatic=page.context().waitForEvent('page',{timeout:10000});
+  await ask('Latest news in India & UK');
+  const second=await automatic;
+  await second.waitForLoadState();
+  assert.equal(new URL(searches[1]).searchParams.get('q'),'Latest news in India & UK');
+  await second.close();
+  await page.bringToFront();
+  await button('Auto-search Google').click();
+  await ask('Live cricket score');
+  await page.getByText(/search Google with just this question/).waitFor();
+  await page.reload();
+  await picker.waitFor();
+  await page.getByText(/search Google with just this question/).waitFor();
+  assert.equal(await button('Auto-search Google').getAttribute('aria-pressed'),'false');
+  assert.equal(searches.length,2);
+  await button('Auto-search Google').click();
+  console.log('Local date, offline response, retry, automatic Google link, privacy and no search on reload passed');
+
+  // Run the same route through the WebView protocol, including no validated network.
+  await page.addInitScript(()=>{
+    window.lookups=[];
+    window.FoldSearch={
+      postMessage(raw) {
+        const {id,op,query}=JSON.parse(raw);
+        window.lookups.push({op,query});
+        const state=op==='settings'?'settings':window.connected?'opened':'offline';
+        setTimeout(()=>this.onmessage({data:JSON.stringify({id,state})}),1);
+      }
+    };
+  });
+  await page.reload();
+  await picker.waitFor();
+  await picker.click();
+  await button('Install Fold 2B').click();
+  await button('Pause Fold 2B').click();
+  await button('Resume Fold 2B').click();
+  await page.getByText('Fold Chat 2B · Offline',{exact:true}).waitFor();
+  await button('New chat').click();
+  await ask("Today's date");
+  await page.getByText('Device clock',{exact:true}).waitFor();
+  await ask('Current pm of India');
+  await button('Internet settings').waitFor();
+  await snap('lookup');
+  await button('Internet settings').click();
+  await page.evaluate(()=>{window.connected=true;});
+  await button('Search Google').click();
+  await page.getByText(/Check Google for the latest information/).waitFor();
+  await ask('My latest exam results');
+  await page.getByText(/search Google with just this question/).waitFor();
+  await ask('Bengaluru weather');
+  await page.getByText(/Check Google for the latest information/).nth(1).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.lookups.map(item=>item.query||item.op)),
+    ['Current pm of India','settings','Current pm of India','Bengaluru weather']);
+  console.log('Fold 2B device clock, offline, settings, reconnect and private prompt passed with scripted WebView transport');
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

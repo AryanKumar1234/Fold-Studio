@@ -128,3 +128,18 @@
 .fold-code button {display:flex;align-items:center;gap:6px;flex-shrink:0;padding:0 11px;min-height:44px;font-weight:500}
 .fold-code pre {margin:0;padding:13px 14px 16px;overflow:auto;white-space:pre;tab-size:2;user-select:text;-webkit-user-select:text;font:13px/1.6 ui-monospace,monospace}
 .fold-turn .fold-limit {font:13px/1.5 system-ui;color:#8f3b23;margin:8px 0}
+
+.fold-dock .live-switch {display:flex;align-items:center;gap:5px;min-height:40px;padding:0 8px;color:var(--soft);font:500 12px system-ui;border-radius:12px;flex:none}
+.fold-dock .live-switch[aria-pressed=true] {background:#eaf3ee;color:#27624d}
+.fold-turn .live-actions {display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 4px;white-space:normal}
+.live-actions button {display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 11px;font:550 13px system-ui;background:#edeae4;border-radius:13px}
+.live-actions button:first-child {background:#aa4226;color:#fff}
+.fold-panel label.live-option {gap:15px;color:var(--ink);margin:5px 2px 14px}
+.fold-panel .live-option b {font-size:15px;font-weight:600}
+.fold-panel .live-option small {display:block;color:var(--soft);margin-top:2px;font-size:12px}
+.fold-panel .live-option input {flex:none;appearance:none;background:#d7d3cd;border-radius:24px;width:44px;height:26px;position:relative}
+.live-option input::after {content:"";width:20px;height:20px;position:absolute;top:3px;left:3px;background:white;border-radius:50%;transition:transform .15s}
+.fold-panel .live-option input:checked {background:#347359}
+.live-option input:checked::after {transform:translateX(18px)}
+@media(max-width:390px){.fold-dock footer{gap:5px}.fold-dock .live-switch{padding:0 6px}.fold-dock select,.fold-dock .fold-model{padding-inline:7px}}
+@media(max-width:345px){.live-switch span{display:none}.fold-dock .live-switch{padding-inline:10px}}

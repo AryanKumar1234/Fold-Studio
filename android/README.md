@@ -46,3 +46,11 @@ Search titles, model names or message text. The options button beside each conve
 History uses IndexedDB inside the app's WebView. Only changed conversations are written. A new prompt and a finished reply save immediately, with periodic checkpoints during streaming. An interrupted reply may lose its last few tokens. Fold Core and installed Fold models work offline. Using the optional web assistant still sends prompts to its configured server. No history sync is enabled.
 
 **Export Markdown** saves a readable copy with the Android document picker. **Share** opens the system chooser. Pick a destination you trust. Deleting a chat in Studio does not remove copies you exported. Clearing app data or uninstalling Studio removes all in-app history.
+
+## Live questions in v1.6.1
+
+In local Chat mode, Fold checks common date, time and live-information phrases before starting Fold Core or any of the four optional engines. The date and time are snapshots from the device clock and its configured time zone. An incorrectly set clock will produce incorrect readings.
+
+The globe in the composer and **Models → Auto-search Google** control automatic search. When enabled, a recognized live question opens Google Search outside Studio. Android checks for a validated internet connection before launching the search. Google receives the text of that question. No other messages, chat title or model files are included. Results stay outside Studio. The app does not claim to have read them.
+
+Offline, tap **Internet settings** to connect, then **Search Google** to retry. There is no automatic retry on reconnect or when reopening a saved chat. Longer, multiline or potentially private questions can require a tap. The checks are heuristic and can miss a question or classify it incorrectly. Turn automatic search off before entering sensitive information. Plan and Code modes stay local.

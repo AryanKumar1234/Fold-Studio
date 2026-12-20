@@ -119,5 +119,7 @@ export interface ChatMessage {
   streaming?: boolean;
   limited?: boolean;
   interrupted?: boolean;
+  deviceClock?: boolean;
+  lookup?: import('../chat/live').LookupState;
   error?: boolean;
 }

@@ -123,6 +123,7 @@ class MainActivity : AppCompatActivity() {
         foldBridge = FoldBridge(filesDir, assets)
         foldBridge.attach(webView)
         chatFiles.attach(webView)
+        LiveSearch(this).attach(webView)
         // Keep the whole WebView inside the usable window, including when the IME opens.
         val viewport = FrameLayout(this).apply { addView(webView) }
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(viewport) { view, insets ->

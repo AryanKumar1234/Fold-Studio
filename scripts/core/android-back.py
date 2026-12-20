@@ -41,6 +41,14 @@ def tap(label):
 def back():
     shell('input','keyevent','KEYCODE_BACK')
 
+def replace_request(text):
+    tap('Edit request')
+    time.sleep(1)
+    shell('input','keyevent','KEYCODE_MOVE_END')
+    shell('input','keyevent',*(['KEYCODE_DEL']*25))
+    shell('input','text',text.replace(' ','%s'))
+    tap('Send message')
+
 try:
     print(shell('am','start','-W','-n','ai.fold.studio/.MainActivity'))
     find('Open navigation')
@@ -79,6 +87,19 @@ try:
     back()
     find('Choose or install a model')
     print('Saved Fold Core conversation survived Android force-stop and relaunch')
+    # Only the throwaway CI emulator is put offline. Use a fresh prompt for each case.
+    shell('cmd','connectivity','airplane-mode','enable')
+    shell('svc','wifi','disable')
+    shell('svc','data','disable')
+    time.sleep(3)
+    replace_request('Today date')
+    find('Device clock')
+    screen('clock')
+    replace_request('Current pm of India')
+    find('Internet settings')
+    find('Search Google')
+    screen('live-offline')
+    print('Device clock and offline search controls passed in the Android WebView')
 except Exception:
     screen('failure')
     raise
