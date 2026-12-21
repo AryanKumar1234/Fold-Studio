@@ -29,7 +29,7 @@ function deviceTime(question:string,now:Date) {
 
 const requestSearch = /^(?:(?:please|pls|can you|could you) )?(?:google (?:it|this|for|search)|search (?:google|online|the web|the internet)|look (?:it |this )?up online|check (?:on google|online))\b/;
 const role = /\b(?:prime minister|p\.?m\.?|chief minister|cm|president|vice president|governor|mayor|chancellor|king|queen|ceo|chairperson|captain|head coach|chief justice|finance minister|home minister|defence minister|education minister|health minister|minister of [\w ]+|leader|mp|mla)\b/;
-const status = /\b(?:latest|currently|current|today|todays|tonight|now|right now|recent|recently|live|yesterday|tomorrow|this (?:week|month|year|season)|upcoming|as of|breaking)\b/;
+const status = /\b(?:latest|currently|current|today|todays|tonight|now|right now|recent|recently|live|yesterdays?|last night|tomorrows?|this (?:week|month|year|season)|upcoming|as of|breaking)\b/;
 const events = /\b(?:news|headlines|weather|forecast|temperature|rain|air quality|aqi|sunrise|sunset|traffic|score|scores|standings|leaderboard|fixtures?|results?|election|polls?|matches|match|updates?|version|release|price|prices|stock|stocks|rates?|exchange rate|market cap|value|train status|flight status|schedule|timetable|deadline|cutoff|rankings?|availability|available|opening hours|net worth|population|trending|current affairs|officeholder)\b/;
 const historical = /\b(?:was|were|did|former|previous|first|last century|history of|historical|founded|invented|in (?:1[0-9]{3}|20[0-9]{2}))\b/;
 const fixed = /^(?:explain|define|what is meant by|what does|how does|why does|how do|what causes|difference between|teach me|summari[sz]e|translate|rewrite|proofread|correct the grammar)\b/;
@@ -56,6 +56,9 @@ function changingFact(q:string) {
   if (creative.test(q) && !/\b(?:latest|current affairs|todays news|current (?:pm|president|prime minister))\b/.test(q)) return false;
   if (fixed.test(q) && !/\b(?:latest|recent news|currently|today)\b/.test(q)) return false;
   const fresh=status.test(q);
+  if (/\bnext\b/.test(q) && /\b(?:match|game|fixture|flight|train|election|race|exam|launch|release|concert)\b/.test(q) &&
+      !/\b(?:story|plan|prepare|study|practice|tips|advice|strategy|historical|history)\b/.test(q)) return true;
+  if (/\b(?:current events|today in the news|news right now)\b/.test(q)) return true;
   if (/\b(?:news (?:about|on|from|in)|whats new in|headlines (?:in|from)|gold price|price of|market price|exchange rate|price in|petrol rate|usd to inr|inr to usd)\b/.test(q) && !historical.test(q)) return true;
   if (!fresh && historical.test(q)) return false;
   if (/\b(?:current|direct|alternating|electric) (?:flows?|flowing|through|electricity|density|account|in a circuit|in a wire|in the circuit|voltage|resistance)\b/.test(q) && !/\b(?:now|today|latest)\b/.test(q)) return false;

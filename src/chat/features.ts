@@ -23,7 +23,7 @@ if (typeof Intl.DisplayNames==='function') {
   }
 }
 for(const name of 'Canada|Germany|France|Australia|Japan|Spain|Nepal|Pakistan|Bangladesh|Brazil|Sri Lanka|Italy|Russia|South Korea|South Africa|Singapore|New Zealand|China'.split('|')) add(name,'country');
-add('the United States','country',['US','USA','America','United States','United States of America','the USA','the US','American','U S A','U S','अमेरिका','ಅಮೆರಿಕ']);
+add('the United States','country',['US','USA','America','United States','United States of America','the United States of America','the USA','the US','US of A','American','U S A','U S','अमेरिका','ಅಮೆರಿಕ']);
 add('the United Kingdom','country',['UK','United Kingdom','Britain','Great Britain','the UK','British']);
 add('India','country',['Indian','Bharat','Hindustan','भारत','इंडिया','ಭಾರತ']);
 add('the United Arab Emirates','country',['UAE','United Arab Emirates']);
@@ -37,7 +37,8 @@ add('Kolkata','city',['Calcutta']);add('Mysuru','city',['Mysore']);
 add('New York','city',['NYC','New York City']);
 export function locate(text:string) { return places.get(clean(text)); }
 export function analyse(raw:string) {
-  const words=clean(raw).split(' ');
+  // Only interpret the colloquial "the States" in a short place follow-up.
+  const words=clean(raw).replace(/^((?:what about |how about |what abt |and |in |for )*)the states$/,'$1usa').split(' ');
   const found:Place[]=[];
   const tokens:string[]=[];
   for(let i=0;i<words.length;){

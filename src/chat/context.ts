@@ -55,7 +55,7 @@ const unsupported=/\b(?:former|first|previous|past|historical|history|was|were|b
 const forecastTerms=/\b(?:rain|raining|umbrella|showers|forecast|tomorrows?|today|sunny)\b/;
 const weatherTerms=/\b(?:weather|weathr|forecast|rain|raining|umbrella|showers|temp|temperature|degrees|sunny|mausam|hot|cold)\b|मौसम|ಹವಾಮಾನ/;
 const weatherWords=new Set('weather weathr forecast what whats how cold hot temperature degrees temp the is in it will like looking rain raining showers sunny any chance chances tomorrow today please and right now there about outside current for here too of'.split(' '));
-const newsWords=new Set('what whats is there are happening going on the any current in of news recent events from headlines now today top about trending latest updates for happened breaking this right and new give show tell please'.split(' '));
+const newsWords=new Set('what whats is there are happening going on the any current affairs in of news recent events from headlines now today top about trending latest updates for happened breaking this right and new give show tell me please'.split(' '));
 const timeTerms=/\b(?:clock|time|date|kitne baje|how late)\b/;
 const officeWords:[RegExp,Office][]=[
   [/\b(?:vice president|vp)\b/,'Vice President'],
@@ -91,9 +91,11 @@ function topic(text:string,r:Result,last?:Subject):Subject|undefined {
   const q=clean(text),{found,tokens,intent,confidence}=r;
   if (found.length>1 || tokens.length>18 || !canAutoSearch(text) || /(?:\b\d+ (?:pm|am)\b|[\n\r])/.test(q)) return;
   const field=detail(q);
+  if(last?.kind==='office' && /^(?:the )?(?:current officeholder|current one|who holds that office now|who holds it now|who is it now)$/.test(q))
+    return {kind:'office',role:last.role,place:last.place};
   if(field==='profile' && last?.kind==='office') return {...last,detail:field};
   if(field && last?.kind==='office' && !found.length &&
-    /^(?:(?:and |ok |what about )?(?:since when|(?:what is )?(?:his |her |their )?(?:age|(?:political )?party)|how old (?:is|are) (?:he|she|they)|how long (?:has|have) (?:he|she|they) .+|when (?:did|was) (?:he|she|they) .+|(?:what|which) (?:political )?party (?:is|does|do|are) (?:he|she|they) .+))$/.test(q)) {
+    /^(?:(?:and |ok |what about )?(?:since when|(?:what is |what |which )?(?:his |her |their )?(?:age|(?:political )?party)|how old (?:is|are) (?:he|she|they)|how long (?:has|have) (?:he|she|they) .+|when (?:did|was) (?:he|she|they) .+|(?:what|which) (?:political )?party (?:is|does|do|are) (?:he|she|they) .+))$/.test(q)) {
     return {...last,detail:field};
   }
   if (/^(?:check again|refresh|verify again|recheck|look it up again|search again|and now|try again)$/.test(q) && last && last.kind!=='unspecified') return last;
@@ -105,7 +107,7 @@ function topic(text:string,r:Result,last?:Subject):Subject|undefined {
   const prev=oldPlace && locate(oldPlace) ? oldPlace : '';
   const anchored=place || prev;
   const follow=!!place && (intent==='follow' && confidence>=0.5 || /^(?:(?:and|same|now|instead|in|for|what about|what abt|how about|wbt|wbu|aur|ok|please|pls|the|do|also|what of|tomorrow|today) )*@(?:city|state|country)(?: (?:too|as well|also|please|pls|ka kya|instead|tomorrow|today|now))?$/.test(tokens.join(' ')));
-  const maybeNews=/\b(?:news|headlines|updates|events|trending|whats new|what is new|what is happening|going on|happened|breaking)\b/.test(q);
+  const maybeNews=/\b(?:news|headlines|updates|events|current affairs|trending|whats new|what is new|what is happening|going on|happened|breaking)\b/.test(q);
   const job=officeWords.find(([exp])=>exp.test(q))?.[1];
   const generic=/\b(?:leader|head of government|leads|runs|heads|rules|governs|governing|led by|leading|in charge|in power|running)\b/.test(q);
   if(!maybeNews && (job || (intent==='office' && confidence>=0.55 && generic))) {
@@ -132,11 +134,11 @@ function topic(text:string,r:Result,last?:Subject):Subject|undefined {
       tokens.every(w=>w.startsWith('@')||newsWords.has(w))) {
     return {kind:'news',place:anchored};
   }
-  if (follow && !/\b(?:when|where|why|can|does|do you|should|your|do i|did|explain|make|write|is a|has a|is it|language|love|think|live|please help)\b/.test(q)) {
+  if (follow && !/\b(?:when|where|why|can|does|do you|should|your|do i|did|explain|make|write|is a|has a|is it|language|love|think|live|please help)\b/.test(q.replace(/^can you check /,''))) {
     if (last?.kind==='office') return {kind:'office',place,role:last.role};
     if (last?.kind==='weather') return {...last,place,day:/\b(?:tomorrow|today|now)\b/.test(q)?day:last.day};
     if (last?.kind==='time'||last?.kind==='news'||last?.kind==='unspecified') return {...last,place};
-    if ((!last || last.kind==='exchange') && (tokens.length===1 || /\b(?:about|abt|wbt|wbu|same|instead)\b/.test(q))) return {kind:'unspecified',place};
+    if ((!last || last.kind==='exchange') && (tokens.length===1 || /\b(?:and|about|abt|wbt|wbu|same|instead)\b/.test(q))) return {kind:'unspecified',place};
   }
 }
 
@@ -175,6 +177,9 @@ export function planTurn(text:string,history:readonly Past[],now=new Date()):Tur
   if (direct?.kind==='clock' && !(last?.kind==='weather' && /^(?:today|tomorrow|now)$/.test(clean(text)))) return direct;
   const result=predict(text);
   const subject=topic(text,result,last);
+  if(subject?.kind==='office' && /\b(?:future|tomorrow|next|will|would|prediction|predict)\b/.test(clean(text))) {
+    return {kind:'ask',answer:'I can check who holds that office now. Do you want the current officeholder or election news?',subject};
+  }
   if(subject) {
     const ask=clarification(subject);
     if (ask) return {kind:'ask',answer:ask,subject};

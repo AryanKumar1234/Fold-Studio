@@ -22,6 +22,7 @@ test('Changing facts route to a fresh search independent of the local model',()=
     'Tell me the current PM of India', 'Latest Android version','Gold price in Bengaluru today',
     'news in India', 'Bengaluru weather', 'Weather tomorrow?', 'Will it rain?', 'Current USD to INR rate',
     'Live IPL score', 'who won the match yesterday?', 'JEE Main results', 'Time in London',
+    'When is the next IPL match?', 'Who won yesterday’s cricket match?', 'Who won the match last night?',
     'Search Google for India & UK news','आज की खबर']) {
     assert.deepEqual(liveRoute(q),{kind:'lookup',automatic:true},q);
   }
@@ -32,7 +33,7 @@ test('Ordinary, historical and coding requests stay in local chat',()=>{
       'Explain current electricity', 'Who was the first PM of India?', 'Who was president of India in 2001?',
       'Give html code','Write JavaScript to show today’s date','Get the current time in Python',
       'What is time complexity?', 'What is the capital of India?', 'Write a weather app',
-      'Help me plan my day today', 'What is live streaming?', 'Can you run offline?']) {
+      'Help me plan my day today', 'What is live streaming?', 'Can you run offline?', 'How to prepare for my next exam?']) {
     assert.equal(liveRoute(q),null,q);
   }
 });

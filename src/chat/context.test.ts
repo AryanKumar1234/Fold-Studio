@@ -88,6 +88,21 @@ test('Missing slots prompt for clarification without transmitting an ambiguous r
   assert.equal(b.ask('Who is the prime minister?')?.kind,'ask');
   b.expect('India',india);
 });
+test('Long-form country names, brief questions and a change to current events',()=>{
+  const c=chat();
+  c.expect('India PM',india);
+  c.expect('How about the United States of America?',usa);
+  c.expect('Can you check Canada too?', 'Prime Minister of Canada');
+  c.expect('what abt the States',usa);
+  c.expect('Which party?', 'Political party · '+usa);
+  c.expect('When did he become president?', 'Start of term · '+usa);
+  c.expect('Tell me current events in India','Latest news in India');
+  c.expect('and USA?', 'Latest news in the United States');
+  c.expect('current affairs of India', 'Latest news in India');
+  c.expect('And the UK?', 'Latest news in the United Kingdom');
+  assert.equal(c.ask('Who will be the next pm of India?')?.kind,'ask');
+  c.expect('current officeholder',india);
+});
 test('Weather, rates, news and city follow-ups send only the intended public terms',async()=>{
   const c=chat();
   c.expect('Bengaluru weather','Weather in Bengaluru');
