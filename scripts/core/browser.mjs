@@ -273,6 +273,12 @@ try {
     const body=JSON.stringify({parse:{title:'President of India',text:'<table class="infobox"><tr><td>Incumbent <a href="/wiki/Example_Leader">Example Leader</a> since last month</td></tr></table>'}});
     await route.fulfill({headers:cors,contentType:'application/json',body});
   });
+  const usa='https://www.usa.gov/presidents';
+  const usAnswer='The United States has no prime minister. Sample President is the current President of the United States.';
+  await page.route(usa,async route=>{
+    searches.push(route.request().url());
+    await route.fulfill({headers:cors,contentType:'text/html',body:'The current president of the United States is Sample President.'});
+  });
   await button('New chat').click();
   await page.context().setOffline(true);
   await page.waitForFunction(()=>!navigator.onLine);
@@ -291,10 +297,14 @@ try {
   await page.getByText('Test Leader is the current Prime Minister of India.',{exact:true}).waitFor();
   assert.deepEqual(searches,[profile]);
   assert.equal(await page.locator('.live-sources a').getAttribute('href'),profile);
+  await ask('What about usa');
+  await page.getByText(usAnswer,{exact:true}).waitFor();
+  await snap('usa-core');
+  assert.deepEqual(searches,[profile,usa]);
   await ask('Latest news in India & UK');
   await page.getByText(/India & UK report/).waitFor();
   assert.equal(await page.getByText(/Untrusted|Outdated/).count(),0);
-  assert.equal(new URL(searches[1]).searchParams.get('q'),'Latest news in India & UK when:3d');
+  assert.equal(new URL(searches[2]).searchParams.get('q'),'Latest news in India & UK when:3d');
   await snap('headlines');
   await ask('President of India');
   await page.getByText('Example Leader is the current President of India.',{exact:true}).waitFor();
@@ -322,8 +332,14 @@ try {
   await snap('reopened');
   await page.getByText(/This needs a live source/).waitFor();
   assert.equal(await button('Auto-search online').getAttribute('aria-pressed'),'false');
-  assert.equal(searches.length,3);
-  assert.equal(await page.locator('.live-sources a').count(),3);
+  assert.equal(searches.length,4);
+  assert.equal(await page.locator('.live-sources a').count(),4);
+  await page.getByText(usAnswer,{exact:true}).waitFor();
+  // A later question must not change the resolved query used by Refresh.
+  await page.locator('article').filter({hasText:usAnswer}).getByRole('button',{name:'Refresh'}).click();
+  await page.getByText(usAnswer,{exact:true}).waitFor();
+  assert.equal(searches.length,5);
+  assert.equal(searches[4],usa);
   await button('Auto-search online').click();
   console.log('Local date, offline response, retry, inline answers, privacy and no search on reload passed');
 
@@ -336,7 +352,7 @@ try {
         window.lookups.push({op,url});
         if(op!=='read'||window.hold) return;
         const state=window.connected?'ok':'offline';
-        const body=window.failure?'{}':url.includes('pmindia.gov.in')?"Shri Sample Leader was sworn-in as India's Prime Minister.":
+        const body=window.failure?'{}':url.includes('www.usa.gov')?'The current president of the United States is Sample President.':url.includes('pmindia.gov.in')?"Shri Sample Leader was sworn-in as India's Prime Minister.":
           url.includes('geocoding-api')?JSON.stringify({results:[{name:'Bengaluru',country:'India',latitude:12.97,longitude:77.59}]}):
           JSON.stringify({current:{temperature_2m:23.6,weather_code:2,time:'2026-12-20T22:00'}});
         setTimeout(()=>this.onmessage({data:JSON.stringify({id,state,body})}),5);
@@ -382,6 +398,35 @@ try {
   await page.getByText(/couldn’t verify an answer/).waitFor();
   assert.equal(page.context().pages().length,1);
   console.log('Fold 2B inline result, refresh, offline, reconnect, privacy, cancellation and no-result checks passed');
+  await page.evaluate(()=>{window.failure=false;});
+  for(const size of ['2B','1.5B','3B','4B']){
+    if(size!=='2B'){
+      await picker.click();
+      await button('Install Fold '+size).click();
+      await button('Pause Fold '+size).click();
+      await button('Resume Fold '+size).click();
+      await page.getByText('Fold Chat '+size+' · Local + web',{exact:true}).waitFor();
+    }
+    await button('New chat').click();
+    await page.evaluate(()=>{window.lookups=[];});
+    await ask('PM of India');
+    await page.getByText(/Sample Leader is the current Prime Minister of India/).waitFor();
+    await ask('What about usa');
+    await page.getByText(usAnswer,{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.lookups.map(x=>x.url)),[profile,usa]);
+    if(size==='2B') await snap('usa-2b');
+    await button('Auto-search online').click();
+    await ask('What about the UK?');
+    await page.getByText('Prime Minister of the United Kingdom',{exact:true}).waitFor();
+    await button('Search online').waitFor();
+    assert.equal(await page.evaluate(()=>window.lookups.length),2);
+    await button('Auto-search online').click();
+    await button('New chat').click();
+    await ask('What about usa');
+    await page.getByText(/What would you like to know about the United States/).waitFor();
+    assert.equal(await page.evaluate(()=>window.lookups.length),2);
+    console.log('Context, private setting and fresh chat passed for '+size);
+  }
   assert.deepEqual(errors, []);
 } catch(error) {
   for (const p of browser.contexts().flatMap(c=>c.pages())) {

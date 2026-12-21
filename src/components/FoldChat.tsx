@@ -1,7 +1,7 @@
 import { type Dispatch, type SetStateAction, memo, useEffect, useLayoutEffect, useCallback, useRef, useState } from 'react';
 import { ExternalLink, RefreshCw, Activity, ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Brain, Check, ChevronDown, Code2, Copy, Download, Globe, History, Search, Wifi, ListChecks, Menu, SquarePen, Trash2, Sparkles, Square, X } from 'lucide-react';
 import type { ChatMessage } from '../ml/types';
-import { liveRoute } from '../chat/live';
+import { planTurn, description } from '../chat/context';
 import { internetSettings, replyToLive, searchQuestion, stopSearch } from '../chat/google';
 import { FoldReply } from './FoldReply';
 import './fold.css';
@@ -76,6 +76,7 @@ const Turn = memo(function Turn({m, label, previous, edit, copy, copied, chatId}
   if (m.role === 'user') return <div className="fold-me">{m.content}</div>;
   return <article className="fold-turn">
     <small><img width="21" height="21" alt="" src="/icon.svg"/>{label}</small>
+    {m.subject && m.lookup && m.lookup!=='answered' && <div className="live-query">{description(m.subject)}</div>}
     {m.error ? <div className="fold-error">{m.content}</div> : <FoldReply text={m.content}/>}
     {m.lookup && chatId && <>
       {!!m.sources?.length && <div className="live-sources">
@@ -111,7 +112,7 @@ export function shortContext(history: ChatMessage[], prompt: string) {
   let length = prompt.length;
   for (let i = history.length - 1; i >= 1 && turns.length < 13; i -= 2) {
     const user = history[i-1], answer = history[i];
-    if (answer.error || answer.streaming || answer.lookup || answer.deviceClock || !answer.content) continue;
+    if (answer.error || answer.streaming || answer.lookup || answer.subject || answer.deviceClock || !answer.content) continue;
     length += user.content.length + answer.content.length;
     if (length > 3800) {
       // A long file should not erase all context for a follow-up or continuation.
@@ -270,7 +271,7 @@ export function FoldChat(props: Props) {
     const text = draft.trim();
     if (busy || !text) return;
     follow.current = true;
-    const route = (!usingPack || intent==='Chat') ? liveRoute(text) : null;
+    const route = (!usingPack || intent==='Chat') ? planTurn(text,history) : null;
     if (route) {
       setDraft('');
       replyToLive(current,text,route,autoSearch);
@@ -327,7 +328,7 @@ export function FoldChat(props: Props) {
           }}><Icon size={19}/>{label}<ArrowUpRight size={16}/></button>)}
         </div>}
       </div>}
-      {messages.map((m,i)=><Turn key={m.id} m={m} chatId={conversation?.id} label={m.lookup || m.deviceClock ? m.source || 'Fold' : selected ? nameOf(selected) : m.source || props.coreName}
+      {messages.map((m,i)=><Turn key={m.id} m={m} chatId={conversation?.id} label={m.lookup || m.deviceClock || m.subject ? m.source || 'Fold' : selected ? nameOf(selected) : m.source || props.coreName}
         previous={i===messages.length-1 ? messages[i-1]?.content : undefined} edit={edit} copy={copy}
         copied={copied===m.id || copied==='failed'+m.id ? copied : ''}/>)}
     </div>
@@ -366,7 +367,7 @@ export function FoldChat(props: Props) {
       }} aria-label="Models">
       <header><h2>Models</h2><button onClick={()=>setOpen(false)} aria-label="Close models"><X size={21}/></button></header>
       <label className="live-option">
-        <span><b>Auto-search online</b><small>Show answers in chat. Relevant searches go to public sources such as Google News, Wikipedia, Open-Meteo or Frankfurter. Chat history stays on this device.</small></span>
+        <span><b>Auto-search online</b><small>Fold uses this chat’s topic for follow-ups. A lookup shares the question or relevant terms with public sources. Turn this off to search only when you tap.</small></span>
         <input type="checkbox" checked={autoSearch} onChange={toggleSearch} aria-label="Allow automatic online lookups"/>
       </label>
       <article data-selected={!usingPack}>

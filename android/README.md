@@ -47,10 +47,18 @@ History uses IndexedDB inside the app's WebView. Only changed conversations are 
 
 **Export Markdown** saves a readable copy with the Android document picker. **Share** opens the system chooser. Pick a destination you trust. Deleting a chat in Studio does not remove copies you exported. Clearing app data or uninstalling Studio removes all in-app history.
 
-## In-chat live answers in v1.6.2
+## Contextual questions in v1.7.0
+
+Each Chat model uses a small shared intent classifier before generation. A multinomial logistic regression model learns seven classes from synthetic prompts. To regenerate the weights run `node scripts/core/train-intent.mjs` in the repository root on Node 22.18 or newer. Run `node scripts/core/check-intent.mjs` for the separate paraphrase check and `node --test src/chat/*.test.ts` for end-to-end routing examples. The classifier measures the type of request. Names of current leaders and live figures come from the network. The offline language models and downloaded GGUFs remain unchanged.
+
+Try “PM of India”, “What about USA?” and “And the UK?” in one thread. Only the previous turn in this chat can contribute a topic. To retry a failed 1.6.2 follow-up, ask it again after upgrading. Fold can recover the topic from the earlier lookup. For a weather forecast, try “Weather in Bengaluru”, “Tomorrow?” and “And Mumbai?”. An incomplete question may prompt for a country or city. Plan and Code skip this logic.
+
+Resolved topics are stored with the corresponding reply on this device. Refresh uses that same topic after a reload or a change of subject. Private-looking inputs and the Auto toggle still gate searches. Online searches may send relevant public terms from a previous question, such as its city or the office being discussed. Whole conversations and raw prior replies are excluded. When Fold Core lacks an offline answer, Search online is available for a manual lookup.
+
+## In-chat live answers
 
 In Chat mode with Fold Core or an installed model, “PM of India” checks the current official profile. Supported offices can also use Wikipedia's incumbent field. Weather and time-zone queries by city use Open-Meteo. Frankfurter provides dated currency reference rates. Google News provides recent headlines, which are labelled as coverage when there is no verified direct answer. Reference searches can use a Wikipedia excerpt. Availability depends on connectivity, coverage and source formats. Website changes or rate limits can cause a lookup to fail.
 
-The globe and **Models → Auto-search online** share one setting. It defaults to on and respects the previous setting. Only the current question or derived terms, such as the named city, go to public sources. Some private-looking text requires a tap. Classification can be wrong, so turn automatic lookups off before entering sensitive information. The local models do not receive web markup. Plan and Code modes stay local. Device dates and local times are read from the phone clock.
+The globe and **Models → Auto-search online** share one setting. It defaults to on and respects the previous setting. The current question or resolved terms go to public sources. Some private-looking text requires a tap. Classification can be wrong, so turn automatic lookups off before entering sensitive information. The local models do not receive web markup. Plan and Code modes stay local. Device dates and local times are read from the phone clock.
 
 Android checks for a validated connection and fetches allowlisted HTTPS endpoints on background threads. The app shows the result, check time and sources inside chat. Tap a source to open it externally or Refresh to update the answer. Offline, connect through Internet settings and tap Try again. No automatic search occurs when reopening a chat or reconnecting. Answers and source links are stored locally. A restored pending search becomes a retry prompt.

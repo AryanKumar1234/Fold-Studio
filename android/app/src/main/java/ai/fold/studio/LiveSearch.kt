@@ -29,6 +29,7 @@ class LiveSearch(private val host: Activity) : AutoCloseable {
     private val pending = ConcurrentHashMap<String, FutureTask<Unit>>()
     private val paths = mapOf(
         "www.pmindia.gov.in" to "/en/pms-profile/",
+        "www.usa.gov" to "/presidents",
         "en.wikipedia.org" to "/w/api.php",
         "geocoding-api.open-meteo.com" to "/v1/search",
         "api.open-meteo.com" to "/v1/forecast",
@@ -69,7 +70,7 @@ class LiveSearch(private val host: Activity) : AutoCloseable {
             connection.connectTimeout = 4500
             connection.readTimeout = 5500
             connection.setRequestProperty("User-Agent",
-                "FoldStudio/1.6.2 (https://github.com/AryanKumar1234/Fold-Studio)")
+                "FoldStudio/1.7.0 (https://github.com/AryanKumar1234/Fold-Studio)")
             require(connection.responseCode == 200)
             val output = ByteArrayOutputStream()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6)

@@ -1,6 +1,6 @@
 // These checks run before either local engine. No networking occurs here.
 export type LookupState = 'manual' | 'offline' | 'opened' | 'failed' | 'searching' | 'answered' | 'cancelled' | 'empty';
-export type LiveRoute = {kind:'clock'; answer:string} | {kind:'lookup'; automatic:boolean} | null;
+export type LiveRoute = {kind:'clock'; answer:string} | {kind:'lookup'; automatic:boolean; subject?:import('./context').Subject} | null;
 
 const normalise = (text:string) => text.normalize('NFKC').toLowerCase()
   .replace(/[’‘']/g,'').replace(/[\s,]+/g,' ').trim().replace(/[?!.]+$/,'').trim();

@@ -364,7 +364,9 @@ export default function App() {
           useLessons:checkedChat && presetId === CORE_PRESET.id });
         if (engine !== client.current) return;
         setLocalChatMessages(prev => prev.map(m => m.id === replyId
-          ? {...m, ...result, streaming:false, temperature:chatTemperature} : m));
+          ? {...m, ...result, ...('source' in result && result.source==='Topic check' && text.length>=3 && text.length<=240 ?
+              {lookup:'manual' as const,source:'Fold Core',content:'I don’t know this one offline. You can rephrase it or tap Search online to check this question.'}:{}),
+             streaming:false, temperature:chatTemperature} : m));
       } catch {
         if (engine === client.current) setLocalChatMessages(prev => prev.map(m => m.id !== replyId ? m : {
           ...m, error:true, streaming:false, content:'Local generation failed. Reload Fold Chat from Dataset.',
@@ -518,7 +520,7 @@ export default function App() {
     <footer>
       <strong>{session.config.name}</strong>
       <span>{parameterCount.toLocaleString()} parameters · Step {step}</span>
-      <span>{ghConnected && ghLogin ? 'GitHub · '+ghLogin : 'Fold AI Studio · 1.6.2'}</span>
+      <span>{ghConnected && ghLogin ? 'GitHub · '+ghLogin : 'Fold AI Studio · 1.7.0'}</span>
     </footer>
   </>;
 

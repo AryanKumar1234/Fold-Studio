@@ -1,5 +1,6 @@
 import {chats, type Model} from './conversations';
-import {lookupText, type LiveRoute, type LookupState} from './live';
+import type {TurnRoute} from './context';
+import {lookupText, type LookupState} from './live';
 import {findAnswer, Offline} from './answers';
 
 declare global {
@@ -71,7 +72,7 @@ export async function searchQuestion(chatId:string,answerId:string) {
     const result=await findAnswer(question.content,url=>{
       if (!chats.get(chatId)) controller.abort();
       return read(url,signal);
-    });
+    },chat.messages[index].subject);
     if (signal.aborted) throw new Error('Stopped');
     chats.lookupResult(chatId,answerId,result?'answered':'empty',result);
   } catch(error) {
@@ -83,14 +84,17 @@ export async function searchQuestion(chatId:string,answerId:string) {
   }
 }
 
-export function replyToLive(model:Model,text:string,route:NonNullable<LiveRoute>,auto:boolean) {
+export function replyToLive(model:Model,text:string,route:NonNullable<TurnRoute>,auto:boolean) {
   const id=unique();
   const answerId='live-'+id;
   const state:LookupState=navigator.onLine?'manual':'offline';
-  const clock=route.kind==='clock';
+  const reply=route.kind==='clock'?
+    {content:route.answer,source:'Device clock',deviceClock:true}:
+    route.kind==='ask'?
+    {content:route.answer,source:'Fold · Clarification',subject:route.subject}:
+    {content:lookupText[state],source:'Fold · Live information',subject:route.subject,lookup:state};
   chats.update(model,prev=>[...prev,{id:'user-'+id,role:'user',content:text},
-    {id:answerId,role:'assistant',content:clock?route.answer:lookupText[state],
-      source:clock?'Device clock':'Fold · Live information',deviceClock:clock,lookup:clock?undefined:state}]);
+    {id:answerId,role:'assistant',...reply}]);
   const chat=chats.active(model);
-  if (!clock && route.automatic && auto && chat) void searchQuestion(chat.id,answerId);
+  if (route.kind==='lookup' && route.automatic && auto && chat) void searchQuestion(chat.id,answerId);
 }

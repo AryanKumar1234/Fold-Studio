@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   models:
-    if: github.ref == 'refs/heads/main' && (inputs.publish || startsWith(github.event.head_commit.message, '[release-apk] '))
+    if: github.ref == 'refs/heads/main' && (inputs.publish || startsWith(github.event.head_commit.message, '[release-apk] ') || startsWith(github.event.head_commit.message, '[verify-apk] '))
     uses: ./.github/workflows/test-fold.yml
     with:
       from_release: true
@@ -40,7 +40,9 @@ jobs:
       - name: Install web dependencies and build offline bundle
         run: |
           npm install --no-audit --no-fund
-          npx --no-install tsx --test src/ml/transformer.test.ts src/chat/live.test.ts
+          node scripts/core/train-intent.mjs --check
+          node scripts/core/check-intent.mjs
+          npx --no-install tsx --test src/ml/transformer.test.ts src/chat/*.test.ts
           node scripts/core/check.mjs
           npx --no-install tsc --noEmit --noImplicitAny false --strictNullChecks false
           npm run build
@@ -294,11 +296,13 @@ jobs:
           cat > notes.txt <<'EOF'
           **Fold AI Studio for Android** · ARM64
 
-          Install over v1.6.1 to keep your chats and model downloads.
+          Install over v1.6.2 to keep your chats and model downloads.
 
-          - Ask “PM of India” to get a sourced answer directly in chat. A search never opens your browser automatically. Tap a source to read it, or Refresh to check again.
+          - Ask “PM of India” followed by “What about USA?” Fold checks the corresponding US office and explains the difference. Try “And the UK?” to switch countries again.
+          - A newly trained on-device classifier recognizes follow-ups for all five chat models. It uses 4,170 synthetic prompts. No private chats were used for training. The five language model weights are unchanged.
+          - Follow-ups can change a country, city, role, currency or forecast day. Fold can ask a clarifying question when details are missing. Tap a source or Refresh to check an answer again.
           - Live lookups cover supported officeholders, local weather by city, reference exchange rates and recent headlines. Where a direct answer is unavailable, Fold identifies related coverage or tells you it could not verify the answer.
-          - The globe controls automatic online searches. Only relevant parts of the current question go to the lookup services. Some queries send the whole question. Turn Auto off for sensitive conversations. Previous messages stay local.
+          - The globe controls automatic online searches. Live lookups can send your question or relevant terms such as the prior city or office to public sources. The conversation transcript stays on the device. Turn Auto off for sensitive chats.
           - No connection? Use Internet settings, then Try again. The device clock still works offline. Saved searches do not restart when you reopen a chat.
           - The offline model files and licenses are unchanged. [Model credits and licenses](https://github.com/AryanKumar1234/Fold-Studio/blob/main/models/README.md).
 

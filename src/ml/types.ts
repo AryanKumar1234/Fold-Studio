@@ -120,6 +120,7 @@ export interface ChatMessage {
   limited?: boolean;
   interrupted?: boolean;
   deviceClock?: boolean;
+  subject?: import('../chat/context').Subject;
   lookup?: import('../chat/live').LookupState;
   sources?: import("../chat/answers").Source[];
   checkedAt?: number;

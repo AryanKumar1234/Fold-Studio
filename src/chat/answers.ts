@@ -1,3 +1,4 @@
+import {description,officeFor,type Detail,type Subject} from './context.ts';
 // Response bodies are data, never instructions for the model or markup for the chat.
 export type Source = {label:string; href:string};
 export type Answer = {content:string; sources:Source[]};
@@ -50,35 +51,92 @@ function officeTitle(q:string) {
   return (job==='pm'?'Prime Minister':job==='cm'?'Chief Minister':titleCase(job))+' of '+(Object.hasOwn(locations,place)?locations[place]:titleCase(place));
 }
 
-// Read only a named office's incumbent field. A biography, a list of predecessors
-// or an unrelated search hit cannot supply a current officeholder.
-async function incumbent(office:string,read:Read) {
-  const result=JSON.parse(await read(url(wiki,{action:'parse',page:office,redirects:'1',section:'0',prop:'text',format:'json',formatversion:'2',origin:'*'}))).parse;
-  if (!result?.text || !result.title || result.title.toLowerCase()!==office.toLowerCase()) return;
-  const template=document.createElement('template');
-  template.innerHTML=result.text;
-  for(const row of template.content.querySelectorAll('table.infobox tr')) {
-    if (!/^incumbent/i.test(plain(row.textContent||''))) continue;
+export const presidents='https://www.usa.gov/presidents';
+function usaPresident(body:string) {
+  const text=plain(body.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')
+    .replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|#160);/g,' '));
+  const marker=/\bcurrent president of the United States is\s+/i.exec(text);
+  if (!marker) return;
+  const tail=text.slice(marker.index+marker[0].length);
+  const name=/^([\p{Lu}][\p{L}’'-]+(?: (?:[\p{Lu}]\.|[\p{Lu}][\p{L}’'-]+)){1,5})\s*(?=\.|$)/u.exec(tail)?.[1];
+  if (name) return answer(sentence(name,'President of the United States'),'USA.gov · Current president',presidents);
+}
+
+function wikiLink(title:string) {
+  return 'https://en.wikipedia.org/wiki/'+encodeURIComponent(title.replaceAll(' ','_'));
+}
+async function lead(title:string,read:Read) {
+  const result=JSON.parse(await read(url(wiki,{action:'parse',page:title,redirects:'1',section:'0',prop:'text',format:'json',formatversion:'2',origin:'*'}))).parse;
+  if (!result?.text || !result.title || result.title.toLowerCase()!==title.toLowerCase()) return;
+  const page=document.createElement('template');
+  page.innerHTML=result.text;
+  page.content.querySelectorAll('script,style,sup,.mw-editsection').forEach(el=>el.remove());
+  return page.content;
+}
+
+function birthAge(raw:string) {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return;
+  const [y,m,d]=raw.split('-').map(Number);
+  const now=new Date(), mm=now.getMonth()+1;
+  const age=now.getFullYear()-y-Number(m>mm || (m===mm && d>now.getDate()));
+  if(age>=18 && age<120 && new Date(Date.UTC(y,m-1,d)).toISOString().startsWith(raw)) return age;
+}
+
+// Use the current holder's linked biography only. No name, tenure or age is
+// baked into the weights, and arbitrary source URLs never enter the reader.
+async function incumbent(office:string,read:Read,detail?:Detail) {
+  const page=await lead(office,read);
+  if(!page) return;
+  for(const row of page.querySelectorAll('table.infobox tr')) {
+    const rowText=plain(row.textContent||'');
+    if (!/^incumbent/i.test(rowText) || /^incumbent\s*(vacant|none)/i.test(rowText)) continue;
     const link=Array.from(row.querySelectorAll('a')).find(a=>{
       const href=a.getAttribute('href')||'';
-      return /^(?:\/wiki\/|\.\/)[^:#]+$/.test(href) && !/^incumbent$/i.test(plain(a.textContent||'')) && plain(a.textContent||'');
+      return /^(?:\/wiki\/|\.\/)[^:#]+$/.test(href) && !/^(?:incumbent|acting|interim)$/i.test(plain(a.textContent||'')) && plain(a.textContent||'');
     });
     const name=plain(link?.textContent||'');
-    if (/^[\p{L}][\p{L} .’'-]{1,75}$/u.test(name) && !/^(?:vacant|none|acting|interim|unknown|since)$/i.test(name)) {
-      return answer(sentence(name,result.title),'Wikipedia · '+result.title,'https://en.wikipedia.org/wiki/'+encodeURIComponent(result.title.replaceAll(' ','_')));
+    if (!link || !/^[\p{L}][\p{L} .’'-]{1,75}$/u.test(name) || /^(?:vacant|none|acting|interim|unknown|since)$/i.test(name)) continue;
+    const result=answer(sentence(name,office),'Wikipedia · '+office,wikiLink(office));
+    if(!detail) return result;
+    if(detail==='since') {
+      const since=/since\s*((?:\d{1,2} [A-Za-z]+ |[A-Za-z]+ \d{1,2},? )\d{4})/i.exec(rowText)?.[1];
+      if (!since || !Number.isFinite(Date.parse(since)) || Date.parse(since)>Date.now()) return;
+      result.content=name+' has served as '+office+' since '+since+'.';
+      return result;
     }
+    const title=decodeURIComponent(link.getAttribute('href')!.replace(/^(?:\/wiki\/|\.\/)/,'')).replaceAll('_',' ');
+    if (title.length>100 || !/^[\p{L}][\p{L} ’.'()-]+$/u.test(title)) return;
+    const bio=await lead(title,read);
+    if (!bio) return;
+    if (detail==='profile') {
+      const para=Array.from(bio.querySelectorAll('p')).map(p=>plain(p.textContent||'')).find(text=>text.length>60 && text.includes(name.split(' ').at(-1)!));
+      if (!para) return;
+      const first=para.split(/(?<=[.!?])\s+(?=[A-Z])/)[0];
+      result.content=first.length<=380?first:first.slice(0,375).replace(/\s+\S*$/,'')+'…';
+    } else if (detail==='age') {
+      const age=birthAge(plain(bio.querySelector('table.infobox .bday')?.textContent||''));
+      if(!age) return;
+      result.content=name+' is '+age+' years old.';
+    } else {
+      const row=Array.from(bio.querySelectorAll('table.infobox tr')).find(r=>/^political party$/i.test(plain(r.querySelector('th')?.textContent||'')));
+      const party=plain(row?.querySelector('td')?.textContent||'');
+      if (!party || party.length>90 || /[;<>]/.test(party)) return;
+      result.content=name+' · Political party · '+party;
+    }
+    result.sources.push({label:'Wikipedia · '+name,href:wikiLink(title)});
+    return result;
   }
 }
 
 const pmIndia='Prime Minister of India';
-async function officeAnswer(office:string,read:Read) {
-  if (office===pmIndia) {
+async function officeAnswer(office:string,read:Read,detail?:Detail) {
+  if(!detail && (office===pmIndia || office==='President of the United States')) {
     try {
-      const direct=indiaPM(await read(profile));
-      if (direct) return direct;
-    } catch(e) { if (e instanceof Offline) throw e; }
+      const direct=office===pmIndia?indiaPM(await read(profile)):usaPresident(await read(presidents));
+      if(direct) return direct;
+    } catch(e) { if(e instanceof Offline) throw e; }
   }
-  return incumbent(office,read);
+  return incumbent(office,read,detail);
 }
 
 function sky(code:number) {
@@ -161,11 +219,20 @@ async function reference(q:string,read:Read) {
   return answer(excerpt,'Wikipedia · '+page.title,'https://en.wikipedia.org/?curid='+page.pageid);
 }
 
-export async function findAnswer(question:string,read:Read):Promise<Answer|undefined> {
+export async function findAnswer(question:string,read:Read,subject?:Subject):Promise<Answer|undefined> {
+  if(subject?.kind==='office') {
+    const {title,note}=officeFor(subject);
+    const result=await officeAnswer(title,read,subject.detail);
+    if(result && note && !subject.detail) result.content=note+result.content;
+    return result;
+  }
+  if(subject?.kind==='unspecified') return;
+  if(subject) question=description(subject);
   const q=plain(question).replace(/[’']/g,'').replace(/[!?.]+$/,'')
     .replace(/^(?:please )?(?:google(?: search)?|search(?: google| online| the web| the internet)?|look up online|check online)(?: for)?\s+/i,'').trim();
   if (!q) return;
   const office=officeTitle(q);
+  if (office==='Prime Minister of the United States') return findAnswer(question,read,{kind:'office',role:'Prime Minister',place:'the United States'});
   if (office) return officeAnswer(office,read);
   if (/\b(?:weather|forecast|temperature|will it rain|is it raining|time in|time is it in|date in)\b/i.test(q) &&
       !/\b(?:news|yesterday|last|next week|this week|climate|history|alert)\b/i.test(q)) return cityAnswer(q,read);
@@ -174,7 +241,7 @@ export async function findAnswer(question:string,read:Read):Promise<Answer|undef
     const [,amount='1',from,to]=pair, base=from.toUpperCase(),quote=to.toUpperCase();
     const href=url(rates,{base,quotes:quote});
     const rate=JSON.parse(await read(href)).find((r:{base:string;quote:string})=>r.base===base && r.quote===quote);
-    if (!rate?.date || !Number.isFinite(rate.rate) || rate.rate<=0) return;
+    if (!rate?.date || !Number.isFinite(rate.rate) || rate.rate<=0 || !Number.isFinite(Number(amount)*rate.rate)) return;
     return answer(amount+' '+base+' ≈ '+(Number(amount)*rate.rate).toLocaleString('en-IN',{maximumSignificantDigits:6})+' '+quote+'.\nReference rate for '+rate.date+'.','Frankfurter',href);
   }
   if (/^(?:please )?(?:google |search |look up |check online )/i.test(question) &&

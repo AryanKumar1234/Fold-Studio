@@ -144,6 +144,7 @@
 @media(max-width:390px){.fold-dock footer{gap:5px}.fold-dock .live-switch{padding:0 6px}.fold-dock select,.fold-dock .fold-model{padding-inline:7px}}
 @media(max-width:345px){.live-switch span{display:none}.fold-dock .live-switch{padding-inline:10px}}
 
+.fold-turn .live-query {color:#35614f;font:600 14px/1.4 system-ui;margin:2px 0 6px}
 .fold-turn .live-sources {display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .live-sources a {display:inline-flex;align-items:center;gap:7px;padding:10px 12px;border:1px solid #dadfd9;border-radius:14px;color:#275746;background:#f0f5f0;font:550 13px/1.4 system-ui;text-decoration:none;max-width:100%;overflow-wrap:anywhere;white-space:normal}
 .live-sources svg {flex:none}
